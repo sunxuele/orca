@@ -49,7 +49,9 @@
       "title": "Agent team",
       "useDefault": "Use worktree default",
       "worker": "Worker {{number}}",
-      "worktreeDefault": "Worktree agent team"
+      "worktreeDefault": "Worktree agent team",
+      "maxParallelSteps": "Maximum parallel steps",
+      "maxParallelStepsHint": "Independent steps this worker may run at once (1–32). Dependencies still wait for acceptance."
     }
   },
   "agentLaunch": {

@@ -49,6 +49,8 @@
       "title": "Agent 团队",
       "useDefault": "使用工作树默认",
       "worker": "执行 Agent {{number}}",
+      "maxParallelSteps": "最大并发步骤数",
+      "maxParallelStepsHint": "该执行 Agent 可同时运行的独立步骤数（1–32）。有依赖的步骤仍需等待验收。",
       "worktreeDefault": "工作树 Agent 团队"
     }
   },

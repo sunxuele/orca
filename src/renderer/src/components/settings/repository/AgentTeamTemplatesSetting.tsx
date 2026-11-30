@@ -2,21 +2,11 @@ import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
 import { sourceControlRepoAgentRows } from '@/lib/source-control/ai/source-control-agent-picker'
 import { agentMenuRowReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   repoAgentTeamSchema,
@@ -29,7 +19,7 @@ import {
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
-import { RepositoryAgentTeamModelFields } from './RepositoryAgentTeamModelFields'
+import { AgentTeamMemberFields, AgentTeamWorkerEditor } from './AgentTeamMemberEditor'
 
 type Member = RepoAgentTeam['coordinator']
 type Draft = Pick<AgentTeamTemplate, 'name' | 'team'>
@@ -57,62 +47,6 @@ async function persistTeamTemplates(args: {
   } finally {
     args.setSaving(false)
   }
-}
-
-function memberFields(
-  layout: {
-    label: string
-    member: Member
-    entries: readonly AgentPickerEntry[]
-    worker?: boolean
-    onChange: (member: Member) => void
-  },
-  t: ReturnType<typeof useTranslate>
-) {
-  const { label, member, entries, worker = false, onChange } = layout
-  const entry = entries.find(({ agent }) => agent === member.agent)
-  return (
-    <div className="space-y-2">
-      <div className="text-sm font-medium">{label}</div>
-      <Select
-        value={entry ? member.agent : ''}
-        disabled={entries.length === 0}
-        onValueChange={(agent) => {
-          if (isTuiAgent(agent) && agent !== member.agent) {
-            onChange({ ...member, agent, model: undefined, effort: undefined })
-          }
-        }}
-      >
-        <SelectTrigger aria-label={label}>
-          <SelectValue
-            placeholder={t('project.agentTeam.chooseAgent', 'Choose an available agent')}
-          />
-        </SelectTrigger>
-        <SelectContent>
-          {entries.map(({ agent: id, label: name }) => (
-            <SelectItem key={id} value={id}>
-              {name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {!entry && member.responsibility && (
-        <p className="text-xs text-muted-foreground">
-          {t('project.agentTeam.savedAgentUnavailable', '{{agent}} is currently unavailable.', {
-            agent: getAgentLabel(member.agent)
-          })}
-        </p>
-      )}
-      {entry && <RepositoryAgentTeamModelFields {...{ label, member, entry, worker, onChange }} />}
-      <Textarea
-        value={member.responsibility}
-        aria-label={`${label} — ${t('project.agentTeam.responsibility', 'Responsibility')}`}
-        placeholder={t('project.agentTeam.responsibility', 'Responsibility')}
-        onChange={(event) => onChange({ ...member, responsibility: event.target.value })}
-        rows={2}
-      />
-    </div>
-  )
 }
 
 /** Global-only editor for named project teams; repos and workspaces reference these by id. */
@@ -312,54 +246,39 @@ export function AgentTeamTemplatesSetting({
               )}
             </p>
           )}
-          {memberFields(
-            {
-              label: t('project.agentTeam.coordinator', 'Coordinator'),
-              member: draft.team.coordinator,
-              entries,
-              onChange: (coordinator) =>
-                setDraft({ ...draft, team: { ...draft.team, coordinator } })
-            },
-            t
-          )}
+          <AgentTeamMemberFields
+            label={t('project.agentTeam.coordinator', 'Coordinator')}
+            member={draft.team.coordinator}
+            entries={entries}
+            onChange={(coordinator) => setDraft({ ...draft, team: { ...draft.team, coordinator } })}
+          />
           {draft.team.workers.map((worker, index) => (
-            <div key={worker.id} className="space-y-2 rounded-md border p-3">
-              {memberFields(
-                {
-                  label: t('project.agentTeam.worker', 'Worker {{number}}', { number: index + 1 }),
-                  member: worker,
-                  entries,
-                  worker: true,
-                  onChange: (member) =>
-                    setDraft({
-                      ...draft,
-                      team: {
-                        ...draft.team,
-                        workers: draft.team.workers.map((row) =>
-                          row.id === worker.id ? { ...row, ...member } : row
-                        )
-                      }
-                    })
-                },
-                t
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={draft.team.workers.length === 1}
-                onClick={() =>
-                  setDraft({
-                    ...draft,
-                    team: {
-                      ...draft.team,
-                      workers: draft.team.workers.filter((row) => row.id !== worker.id)
-                    }
-                  })
-                }
-              >
-                {t('project.agentTeam.removeWorker', 'Remove worker')}
-              </Button>
-            </div>
+            <AgentTeamWorkerEditor
+              key={worker.id}
+              label={t('project.agentTeam.worker', 'Worker {{number}}', { number: index + 1 })}
+              worker={worker}
+              entries={entries}
+              saving={saving}
+              canRemove={draft.team.workers.length > 1}
+              onChange={(next) =>
+                setDraft({
+                  ...draft,
+                  team: {
+                    ...draft.team,
+                    workers: draft.team.workers.map((row) => (row.id === worker.id ? next : row))
+                  }
+                })
+              }
+              onRemove={() =>
+                setDraft({
+                  ...draft,
+                  team: {
+                    ...draft.team,
+                    workers: draft.team.workers.filter((row) => row.id !== worker.id)
+                  }
+                })
+              }
+            />
           ))}
           <div className="flex flex-wrap gap-2">
             <Button

@@ -9,6 +9,7 @@ import { writeTeamPlan, type TeamPlan } from './team-store'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { selectedTeamFollowUp } from './team-conversation'
 import { pinTeamReuseStep, resolveImplicitTeamReuse, resolveStoredTeamReuse } from './team-reuse'
+import { teamStepCanStart } from './team-step-admission'
 import type { TeamReuseTarget } from './team-reuse-target'
 
 /** 从现有任务恢复故障状态，普通完成信号始终需要结构化报告和验收。 */
@@ -33,15 +34,7 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext) {
   }
   const db = ctx.runtime.getOrchestrationDb()
   for (const step of plan.steps) {
-    if (
-      step.status !== 'pending' ||
-      !step.dependsOn.every(
-        (key) => plan.steps.find((row) => row.key === key)?.status === 'accepted'
-      )
-    ) {
-      continue
-    }
-    if (plan.steps.some((row) => row.memberId === step.memberId && row.status === 'running')) {
+    if (!teamStepCanStart(plan, step)) {
       continue
     }
     const member = plan.team.workers.find((row) => row.id === step.memberId)!
