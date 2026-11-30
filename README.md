@@ -51,9 +51,16 @@
 ### 手动发布 Windows x64
 
 1. 在 `package.json` 或构建输入中确定稳定版本 `X.Y.Z`，创建并推送 `vX.Y.Z` tag。
-2. 在 GitHub Actions 手动运行 **Fork Windows x64 Release**，输入同一个 `tag` 和 `version`。workflow 会校验 `tag == v<version>`、只从该 tag 构建，并在 `sunxuele/orca` 中创建 **draft** release。
+2. 在 GitHub Actions 手动运行 **Fork Windows x64 Release**，输入同一个 `tag` 和 `version`（可选勾选 `skip_macos`，见下）。workflow 会校验 `tag == v<version>`、只从该 tag 构建，并在 `sunxuele/orca` 中创建 **draft** release。
 3. workflow 生成并核对 `orca-windows-setup.exe`、`orca-windows-setup.exe.blockmap`、`latest.yml`；若 draft 已存在同名资产则拒绝覆写。上传后重新下载并按 `latest.yml` 的 `sha512`/`size` 复核。
 4. 人工检查 draft 的安装包和哈希后再发布；workflow 不会自动发布。
+
+#### 可选：跳过 macOS 的精简发布
+
+勾选 `skip_macos` 时，模板认证只运行 Linux/Windows runner，产物不含 macOS ARM/Intel 与 `darwin-*` 槽位；默认不勾选，仍要求完整模板。两种模板使用独立缓存键，精简模板不会被完整发布复用。
+
+- 精简安装包连接 macOS SSH 主机时没有 `darwin-*` 服务端产物，部署会明确报 `Packaged orcad template does not support darwin-arm64`（归类为 `unsupported_host`），不会回退到在目标机现场编译。需要 macOS 远端支持时请使用默认完整构建。
+- 该开关只影响 `Fork Windows x64 Release` 调用的模板认证；Linux/Windows 的认证、测试、槽位门禁、产物、模板 SHA-256 清单与发布资产校验保持原策略。打包前会按所选 profile 重新核对下载模板的完整清单和哈希。
 
 本地复核：
 

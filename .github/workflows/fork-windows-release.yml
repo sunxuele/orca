@@ -2,17 +2,23 @@ name: Fork Windows x64 Release
 
 # Manual, unsigned fork release. Builds only from an existing tag, verifies the installer against
 # latest.yml, and uploads to a draft so a human publishes after the transition installer is checked.
+# skip_macos ships a Windows/Linux-only orcad template from the same release gates; it is opt-in.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to build (must be v<version>, e.g. v1.4.215)
+        description: Existing tag to build (must be v<version>, e.g. v1.4.217)
         required: true
         type: string
       version:
         description: Stable semver to package (must match tag without the leading v)
         required: true
         type: string
+      skip_macos:
+        description: Skip macOS qualification and ship a Windows/Linux-only orcad template
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,7 +37,9 @@ jobs:
     with:
       ref: refs/tags/${{ inputs.tag }}
       fast_runners: false
+      # Only the full path uses it; the skip path has no macOS lane.
       macos_arm_runner: macos-26
+      skip_macos: ${{ inputs.skip_macos }}
 
   release-windows:
     if: github.repository == 'sunxuele/orca'
@@ -48,6 +56,8 @@ jobs:
       VERSION: ${{ inputs.version }}
       ORCA_LOCAL_BUILD_VERSION: ${{ inputs.version }}
       ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+      ORCA_ORCAD_TEMPLATE_SKIP_MACOS: ${{ inputs.skip_macos && '1' || '' }}
+      TEMPLATE_PROFILE: ${{ inputs.skip_macos && 'no-macos' || 'full' }}
     steps:
       - name: Validate tag and version
         shell: bash
@@ -120,6 +130,11 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - name: Verify the downloaded template matches the requested profile
+        shell: bash
+        run: >-
+          node -e "require('./config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs').verifyPackagedOrcadTemplate('out')"
+
       - name: Package unsigned Windows x64
         shell: bash
         run: |
@@ -178,6 +193,7 @@ jobs:
             echo ""
             echo "- Tag: \`$TAG\`"
             echo "- Version: \`$VERSION\`"
+            echo "- Template: \`$TEMPLATE_PROFILE\` (no-macos omits darwin SSH slots)."
             echo "- Status: draft; verify the installer, then publish it manually."
             echo "- Assets: \`orca-windows-setup.exe\`, \`.blockmap\`, \`latest.yml\` hash-verified."
           } >>"$GITHUB_STEP_SUMMARY"

@@ -3,7 +3,7 @@ import { buildJournalFileLock } from '../../native-build/build-journal-file-lock
 // Build patched node-pty for current platform/arch/libc so deployment needs no compiler; compat slots also build COMPAT_SLOT_ADDONS.
 // Require repo patch: GLIBC symbol pins plus no-as-needed retain libutil/libpthread and prevent #9902.
 // Use pinned, hash-verified Node headers at N-API 8; glibc slots target 2.28, optional compat 2.17, musl stays separate.
-// CI merges per-slot outputs; --slot overrides detection. Options: --require-slots [a,b], --smoke, --print-slot, --print-runtime.
+// CI merges per-slot outputs; --slot overrides detection. Options: --require-slots [a,b], --without-macos, --smoke, --print-slot, --print-runtime.
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -74,7 +74,7 @@ export function slotName(argv = process.argv, platform = process.platform, arch 
   return libc === 'none' ? `${platform}-${arch}` : `${platform}-${arch}-${libc}`
 }
 
-/** `--require-slots` alone means the whole matrix; `--require-slots a,b` or `=a,b` names slots. */
+/** `--require-slots` alone means the whole matrix; `--without-macos` narrows it to the fork template. */
 export function requestedSlots(argv = process.argv) {
   const index = argv.findIndex(
     (arg) => arg === '--require-slots' || arg.startsWith('--require-slots=')
@@ -86,7 +86,17 @@ export function requestedSlots(argv = process.argv) {
   const next = argv[index + 1]
   const list = argv[index].includes('=') ? inline : next && !next.startsWith('--') ? next : ''
   const slots = list.split(',').filter(Boolean)
-  return slots.length > 0 ? slots : MATRIX_SLOTS
+  if (slots.length > 0) {
+    if (argv.includes('--without-macos')) {
+      throw new Error(
+        '--require-slots with explicit slots and --without-macos are mutually exclusive'
+      )
+    }
+    return slots
+  }
+  return argv.includes('--without-macos')
+    ? MATRIX_SLOTS.filter((slot) => !slot.startsWith('darwin-'))
+    : MATRIX_SLOTS
 }
 
 // Reject missing patch or build-host success can hide target GLIBC load failures in shipped prebuilts.

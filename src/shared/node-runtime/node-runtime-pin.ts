@@ -29,6 +29,16 @@ export const COMPAT_SERVER_TARGET_BASES: Record<CompatServerTarget, ServerTarget
 // Include every target for Windows SSH node-pty/ConPTY slots (D5), although managed orcad launch remains POSIX-only (orcad-remote-host-support.ts).
 export const ORCAD_TEMPLATE_TARGETS: readonly ServerTarget[] = SERVER_TARGETS
 
+/** Fork Windows releases may omit darwin; explicit so the default template inventory stays complete. */
+export const ORCAD_TEMPLATE_NON_DARWIN_TARGETS: readonly ServerTarget[] = [
+  'linux-arm64-glibc',
+  'linux-x64-glibc',
+  'linux-arm64-musl',
+  'linux-x64-musl',
+  'win32-arm64',
+  'win32-x64'
+]
+
 export type NodeRuntimePin = {
   version: string
   /** Electron whose embedded Node this pin tracks; the older/newer policy is open (design D1). */

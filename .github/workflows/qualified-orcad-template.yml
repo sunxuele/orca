@@ -14,6 +14,10 @@ on:
         description: Override the hosted label for the macOS ARM qualification lane.
         type: string
         default: ''
+      skip_macos:
+        description: Qualify a Windows/Linux-only template, with no macOS runners or darwin slots.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +29,8 @@ jobs:
   cache:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      ORCA_ORCAD_TEMPLATE_SKIP_MACOS: ${{ inputs.skip_macos && '1' || '' }}
     outputs:
       key: ${{ steps.identity.outputs.key }}
       hit: ${{ steps.validate.outputs.valid }}
@@ -51,8 +57,10 @@ jobs:
         shell: bash
         env:
           RUNNER_PROFILE: ${{ inputs.fast_runners && 'fast' || 'github-hosted' }}
-        # Production must never reuse qualification from the adhoc runner pool.
-        run: echo "key=orcad-qualified-template-v2-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          TEMPLATE_PROFILE: ${{ inputs.skip_macos && 'no-macos' || 'full' }}
+        # Production must never reuse qualification from the adhoc runner pool, and a no-macOS
+        # template must never satisfy a full release.
+        run: echo "key=orcad-qualified-template-v3-$RUNNER_PROFILE-$TEMPLATE_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v5
         id: restore
         continue-on-error: true
@@ -92,6 +100,7 @@ jobs:
       build_template: true
       fast_runners: ${{ inputs.fast_runners }}
       macos_arm_runner: ${{ inputs.macos_arm_runner }}
+      skip_macos: ${{ inputs.skip_macos }}
 
   save:
     needs: [cache, qualify]

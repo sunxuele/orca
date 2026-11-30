@@ -28,6 +28,7 @@ import { orcadAgentBrowserNativeName } from '../../../../src/shared/remote-runti
 import {
   COMPAT_SERVER_TARGET_BASES,
   COMPAT_SERVER_TARGETS,
+  ORCAD_TEMPLATE_NON_DARWIN_TARGETS,
   ORCAD_TEMPLATE_TARGETS,
   pinnedNodeRuntimeAsset
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
@@ -107,9 +108,15 @@ function stageTarget(target, packageDir) {
   return { files, browserName, browserSha256: sha256(browserDestination) }
 }
 
-// Allow partial CI --targets only; shipped templates require every target.
+// Allow partial CI --targets/--without-macos only; shipped templates require every target.
 export function requestedTemplateTargets(argv = process.argv) {
   const index = argv.indexOf('--targets')
+  if (argv.includes('--without-macos')) {
+    if (index !== -1) {
+      throw new Error('--targets and --without-macos are mutually exclusive')
+    }
+    return [...ORCAD_TEMPLATE_NON_DARWIN_TARGETS]
+  }
   if (index === -1) {
     return ORCAD_TEMPLATE_TARGETS
   }

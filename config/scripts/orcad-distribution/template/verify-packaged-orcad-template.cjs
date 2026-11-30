@@ -14,6 +14,7 @@ const {
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const {
   COMPAT_SERVER_TARGETS,
+  ORCAD_TEMPLATE_NON_DARWIN_TARGETS,
   ORCAD_TEMPLATE_TARGETS,
   pinnedNodeRuntimeAsset
 } = require('../../../../src/shared/node-runtime/node-runtime-pin.ts')
@@ -21,6 +22,21 @@ const {
 const SHA256_PATTERN = /^[a-f0-9]{64}$/
 const BROWSER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const TEMPLATE_SCHEMA_VERSION = 3
+const SKIP_MACOS_ENV = 'ORCA_ORCAD_TEMPLATE_SKIP_MACOS'
+
+/** Only an explicit `1` narrows the inventory; every other value (including unset) requires all targets. */
+function expectedOrcadTemplateTargets(env = process.env) {
+  const value = env[SKIP_MACOS_ENV]
+  if (value === undefined || value === '' || value === '0') {
+    return ORCAD_TEMPLATE_TARGETS
+  }
+  if (value === '1') {
+    return ORCAD_TEMPLATE_NON_DARWIN_TARGETS
+  }
+  throw new Error(
+    `[verify-packaged-orcad-template] ${SKIP_MACOS_ENV} must be 1 or unset; got ${value}`
+  )
+}
 
 function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
@@ -157,7 +173,7 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion) {
 }
 
 /** `targets` narrows the inventory for a CI-only partial template; packaging checks them all. */
-function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARGETS) {
+function verifyPackagedOrcadTemplate(resourcesDir, targets = expectedOrcadTemplateTargets()) {
   const templateDir = join(resourcesDir, 'orcad-template')
   const manifest = requireRecord(readManifest(templateDir), 'manifest')
   if (![TEMPLATE_SCHEMA_VERSION, 4].includes(manifest.schemaVersion)) {
@@ -204,4 +220,8 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
   )
 }
 
-module.exports = { TEMPLATE_SCHEMA_VERSION, verifyPackagedOrcadTemplate }
+module.exports = {
+  TEMPLATE_SCHEMA_VERSION,
+  expectedOrcadTemplateTargets,
+  verifyPackagedOrcadTemplate
+}

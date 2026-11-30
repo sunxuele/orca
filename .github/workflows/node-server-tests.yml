@@ -31,7 +31,12 @@ on:
         description: Use Blacksmith where the platform and architecture are available
         type: boolean
         default: true
-  # Release and dev builds qualify every platform for the template they ship.
+      skip_macos:
+        description: Exclude macOS runners and darwin slots from a Windows/Linux-only template
+        type: boolean
+        default: false
+  # Release and dev builds qualify every platform for the template they ship, except an explicit
+  # fork release that skips macOS.
   workflow_call:
     inputs:
       ref:
@@ -50,6 +55,10 @@ on:
         description: Override the hosted label for the macOS ARM qualification lane.
         type: string
         default: ''
+      skip_macos:
+        description: Exclude macOS runners and darwin slots from a Windows/Linux-only template
+        type: boolean
+        default: false
   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
   schedule:
     - cron: '30 11 * * *'
@@ -156,7 +165,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.runners || '["ubuntu-22.04","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-2022","windows-11-arm"]') }}
+        # The skip path pins the non-macOS lanes so an inherited change-scope list cannot add one back.
+        os: ${{ fromJSON(inputs.skip_macos && '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm"]' || needs.changes.outputs.runners || '["ubuntu-22.04","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-2022","windows-11-arm"]') }}
     # Keep platform keys stable for slot names and Windows cross-compilation. PR and scheduled runs use the
     # free hosted label; only explicit fast_runners callers rent Blacksmith where it has the platform.
     runs-on: >-
@@ -632,11 +642,14 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
       - name: Wait for every template qualification lane
         uses: actions/github-script@v8
+        env:
+          # The matrix above runs four persistence lanes without macOS, six with it.
+          PERSISTENCE_LANES: ${{ inputs.skip_macos && 4 || 6 }}
         with:
           script: |
             const deadline = Date.now() + 25 * 60_000
             const expected = {
-              persistence: 6,
+              persistence: Number(process.env.PERSISTENCE_LANES),
               mobile_web_bundle: 1,
               linux_glibc_floor: 2,
               linux_glibc217_compat: 1,
@@ -690,18 +703,33 @@ jobs:
         with:
           name: orcad-windows-security
           path: .build/windows-security
-      - name: Merge the lanes and gate the full slot matrix
+      - name: Merge the lanes and gate the slot matrix
         shell: bash
+        env:
+          SKIP_MACOS: ${{ inputs.skip_macos && '1' || '' }}
         run: |
           node "$(if [ -f config/scripts/orcad-distribution/prebuilds/merge-orcad-prebuilds.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/merge-orcad-prebuilds.mjs; else printf %s config/scripts/merge-orcad-prebuilds.mjs; fi)" "$RUNNER_TEMP"/orcad-prebuild-lanes/*
-          pnpm build:orcad-prebuilds --require-slots
+          if [ "$SKIP_MACOS" = 1 ]; then
+            pnpm build:orcad-prebuilds --require-slots --without-macos
+          else
+            pnpm build:orcad-prebuilds --require-slots
+          fi
           pnpm build:orcad-prebuilds --require-slots linux-x64-glibc217
       # The page the qualification lanes tested, not a rebuild.
       - uses: actions/download-artifact@v8
         with:
           name: orcad-mobile-web-bundle
           path: out/mobile-web
-      - run: pnpm build:orcad-template
+      - name: Build the orcad template
+        shell: bash
+        env:
+          SKIP_MACOS: ${{ inputs.skip_macos && '1' || '' }}
+        run: |
+          if [ "$SKIP_MACOS" = 1 ]; then
+            pnpm build:orcad-template --without-macos
+          else
+            pnpm build:orcad-template
+          fi
       - name: Report the template size
         shell: bash
         run: |
