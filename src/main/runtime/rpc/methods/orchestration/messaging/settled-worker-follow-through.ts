@@ -17,9 +17,7 @@ import {
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
 import { readStructuredAgentSessionRecord } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { createHash } from 'node:crypto'
-import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
-import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { clearClosedTeamMail, noticeUnreadMailNotContinued } from './worker-follow-up-mail-notice'
 import {
   planWorkerFollowUp,
   startWorkerFollowUp,
@@ -71,6 +69,9 @@ async function continueUnreadMail(
   db: OrchestrationDb,
   dispatchId: string
 ): Promise<void> {
+  if (clearClosedTeamMail(db, dispatchId)) {
+    return
+  }
   const first = db.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])[0]
   if (!first) {
     clearFollowUpMail(db, dispatchId)
@@ -236,37 +237,6 @@ export function passHeldWorkerMail(
   if (custody === 'reported') {
     continueUnreadWorkerMail(runtime, db, followUpId)
   }
-}
-
-/** Nothing is lost silently: the coordinator hears that its mail did not reach the worker, once per batch. */
-function noticeUnreadMailNotContinued(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  dispatchId: string,
-  reason: string
-): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch) {
-    return
-  }
-  escalateWorkerFailure(
-    db,
-    dispatch,
-    {
-      id: `msg_followup_${createHash('sha256')
-        .update(JSON.stringify([dispatchId, dispatch.follow_up_mail_at]))
-        .digest('hex')
-        .slice(0, 24)}`,
-      from: `dispatch:${dispatchId}`,
-      mailbox: () => dispatchReportMailbox(db, dispatch),
-      describe: (task) => ({
-        subject: 'Mail did not reach the finished worker',
-        body: `Orca could not continue the worker of ${task} with the mail it had not read before reporting: ${reason}. The mail is kept for your next send to dispatch:${dispatchId}.`
-      }),
-      payload: { dispatchId, reason }
-    },
-    (handle, type) => runtime.notifyMessageArrived(handle, type)
-  )
 }
 
 /** The Dispatch a worker_done receipt settled. */

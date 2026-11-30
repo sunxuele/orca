@@ -44,6 +44,15 @@ export function writeTeamPlanInWorker(db: OrchestrationDb, plan: TeamPlan, event
     if (result.changes !== 1) {
       throw new Error('Team plan changed concurrently')
     }
+    if (next.status === 'completed' || next.status === 'cancelled') {
+      db.db
+        .prepare(
+          `UPDATE dispatch_contexts SET follow_up_mail_at = NULL
+           WHERE follow_up_mail_at IS NOT NULL
+             AND task_id IN (SELECT task_id FROM team_tasks WHERE plan_id = ?)`
+        )
+        .run(plan.id)
+    }
     plan.revision = next.revision
     db.db
       .prepare('INSERT INTO team_events(plan_id,revision,event) VALUES(?,?,?)')
