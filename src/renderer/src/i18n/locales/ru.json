@@ -24041,7 +24041,8 @@
       "rateLimitedInMinutesSignedOut_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут или выполните `gh auth login`, чтобы Orca могла использовать более высокий лимит вашей учётной записи.",
       "automaticInstallCheckpointFailed": "Orca не удалось сохранить текущее окно перед перезапуском. Попробуйте установить обновление ещё раз.",
       "automaticInstallTerminalBusy": "При перезапуске некоторые терминалы завершат работу. Orca повторит попытку при одной из следующих проверок обновлений.",
-      "macStagingTimeout": "macOS всё ещё подготавливает обновление. Если это продолжается, завершите работу Orca и откройте приложение снова."
+      "macStagingTimeout": "macOS всё ещё подготавливает обновление. Если это продолжается, завершите работу Orca и откройте приложение снова.",
+      "manualUnsignedUpdate": "This Orca fork build is unsigned. Download the installer from the fork release page and run it manually; Orca will not install it in-app."
     },
     "emergencyRequired": {
       "title": "Требуется Orca {{version}}",
@@ -24057,6 +24058,10 @@
       "manual": "Автоматическая установка не удалась. Установите это обновление вручную.",
       "deadline": "Перезапустите до {{deadline}}. Перед перезапуском Orca сохранит ваши сессии.",
       "download": "Открыть загрузки"
+    },
+    "manualUnsigned": {
+      "note": "This fork build is unsigned. Download the installer from the release page and run it manually; in-app installation stays disabled.",
+      "versionAvailable": "Version {{version}} is available. Download the installer from the fork release page and run it manually; in-app installation stays disabled."
     }
   },
   "jira": {

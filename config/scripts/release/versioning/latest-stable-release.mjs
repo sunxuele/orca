@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { pathToFileURL } from 'node:url'
+import { DEFAULT_RELEASE_REPOSITORY } from '../release-source.mjs'
 
 const API_VERSION = '2022-11-28'
 const DESKTOP_STABLE_TAG_PATTERN = /^v([0-9]+)\.([0-9]+)\.([0-9]+)$/
@@ -74,7 +75,7 @@ export async function fetchReleases(repo, token, fetchImpl = fetch) {
 
 async function main() {
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
-  const repo = process.env.GITHUB_REPOSITORY || 'stablyai/orca'
+  const repo = process.env.GITHUB_REPOSITORY || DEFAULT_RELEASE_REPOSITORY
   const releases = await fetchReleases(repo, token)
   process.stdout.write(latestStableDesktopReleaseTag(releases))
 }

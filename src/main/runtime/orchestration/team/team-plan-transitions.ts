@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import type { RpcContext } from '../../rpc/core'
 import type { OrchestrationSessionCaller } from '../addressing/orchestration-caller-identity'
 import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
 import {
@@ -10,14 +9,19 @@ import { generateId } from '../db/generated-id'
 import { getActiveDispatchForTask } from '../db/dispatch-context/task-dispatch-reconciliation'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { readTeamPlans, registerTeamTask, type TeamPlan } from './team-store'
+import {
+  pinTeamReuseStep,
+  resolveNewPlanStepReuse,
+  resolveTeamReuseSelection,
+  validateTeamReuseRequest
+} from './team-reuse'
 
 export function createTeamPlan(
   operation: Extract<TeamOperationInput, { operation: 'plan' }>,
-  ctx: RpcContext,
+  db: OrchestrationDb,
   caller: OrchestrationSessionCaller,
   team: RepoAgentTeam
 ): TeamPlan {
-  const db = ctx.runtime.getOrchestrationDb()
   if (db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)) {
     throw new Error('Workers cannot create team plans')
   }
@@ -26,30 +30,38 @@ export function createTeamPlan(
   }
   const steps = orderedTeamSteps(operation.steps)
   for (const step of steps) {
-    validateConversationChoice(step)
+    validateTeamReuseRequest(step, { samePlanStep: true })
   }
   if (steps.some((step) => !team.workers.some((member) => member.id === step.memberId))) {
     throw new Error('Every step must reference a configured team member')
   }
-  const runId =
-    db.getCurrentRunForCoordinator(caller)?.id ?? createTeamRun(db, caller, operation.objective)
   const plan: TeamPlan = {
     id: `team_${randomUUID()}`,
     sessionId: caller.sessionId,
     workspaceId: caller.workspaceId,
-    runId,
+    runId: '',
     objective: operation.objective,
     revision: 0,
     status: 'active',
     team,
     steps: steps.map((step) => ({
       ...step,
+      // A new plan never guesses a prior workspace conversation; omitted/auto means fresh.
+      execution: step.execution === 'auto' ? 'fresh' : step.execution,
       taskId: generateId('task'),
       attempt: 1,
       status: 'pending',
       history: []
     }))
   }
+  for (const step of plan.steps) {
+    const reuse = resolveNewPlanStepReuse(db, plan, step)
+    if (reuse) {
+      pinTeamReuseStep(step, reuse)
+    }
+  }
+  plan.runId =
+    db.getCurrentRunForCoordinator(caller)?.id ?? createTeamRun(db, caller, operation.objective)
   for (const step of plan.steps) {
     createStepTask(db, plan, step)
   }
@@ -151,8 +163,15 @@ export function changeTeamPlan(
   if (operation.operation === 'review' && step.status !== 'awaitingReview') {
     throw new Error('Step has no structured report to review')
   }
-  validateConversationChoice(operation)
-  if (operation.operation === 'review' && operation.decision === 'accept' && operation.execution) {
+  validateTeamReuseRequest(operation)
+  if (
+    operation.operation === 'review' &&
+    operation.decision === 'accept' &&
+    (operation.execution ||
+      operation.reusePlanId ||
+      operation.reuseStepKey ||
+      operation.reuseDispatchId)
+  ) {
     throw new Error('A conversation can only be selected when scheduling work')
   }
   if (operation.operation === 'review') {
@@ -165,20 +184,17 @@ export function changeTeamPlan(
     step.status = 'accepted'
     return
   }
+  const execution = operation.execution ?? 'auto'
+  const reuse =
+    execution === 'reuse' ? resolveTeamReuseSelection(db, plan, step, operation) : undefined
   resetTeamSteps(db, plan, step.key)
-  if (operation.execution) {
-    step.execution = operation.execution
-    step.reuseDispatchId = operation.reuseDispatchId
-  }
-}
-
-/** 指定复用时必须提供目标派发。已有计划的复用模式仍可从存储中读取。 */
-function validateConversationChoice(choice: {
-  execution?: 'auto' | 'fresh' | 'reuse'
-  reuseDispatchId?: string
-}) {
-  if ((choice.execution === 'reuse') !== Boolean(choice.reuseDispatchId)) {
-    throw new Error('Specify reuseDispatchId only with execution: reuse')
+  step.execution = execution
+  if (reuse) {
+    pinTeamReuseStep(step, reuse)
+  } else {
+    delete step.reusePlanId
+    delete step.reuseStepKey
+    delete step.reuseDispatchId
   }
 }
 
@@ -206,6 +222,10 @@ function resetTeamSteps(db: OrchestrationDb, plan: TeamPlan, key: string) {
     step.status = 'pending'
     delete step.report
     delete step.error
+    // A same-plan dependency will be accepted again; select its new attempt at scheduling.
+    if (step.reusePlanId === plan.id) {
+      delete step.reuseDispatchId
+    }
     createStepTask(db, plan, step, previous)
   }
   plan.status = 'active'

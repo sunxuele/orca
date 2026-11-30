@@ -1,20 +1,18 @@
 import type { RpcContext } from '../../rpc/core'
 import { isStructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { startWorker } from '../../rpc/methods/orchestration/worker/worker-start-method'
+import type { WorkerFollowUp } from '../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'
 import { getActiveDispatchForTask } from '../db/dispatch-context/task-dispatch-reconciliation'
 import { keepPaneOpen } from '../db/worker-terminal/worker-bound-terminals'
-import {
-  resolveStructuredWorkerIdentity,
-  observeStructuredWorker,
-  readStructuredAgentSessionRecord
-} from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { withTeamAuthority, sessionCaller } from './team-authority'
-import { writeTeamPlan, readTeamPlans, type TeamPlan } from './team-store'
+import { writeTeamPlan, type TeamPlan } from './team-store'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { selectedTeamFollowUp } from './team-conversation'
+import { pinTeamReuseStep, resolveImplicitTeamReuse, resolveStoredTeamReuse } from './team-reuse'
+import type { TeamReuseTarget } from './team-reuse-target'
 
 /** 从现有任务恢复故障状态，普通完成信号始终需要结构化报告和验收。 */
-export function reconcileTeam(db: OrchestrationDb, plan: TeamPlan) {
+export async function reconcileTeam(db: OrchestrationDb, plan: TeamPlan) {
   let changed = false
   for (const step of plan.steps) {
     const status = db.getTask(step.taskId)?.status
@@ -25,7 +23,7 @@ export function reconcileTeam(db: OrchestrationDb, plan: TeamPlan) {
     }
   }
   if (changed) {
-    writeTeamPlan(db, plan, 'reconcile')
+    await writeTeamPlan(db, plan, 'reconcile')
   }
 }
 
@@ -47,18 +45,11 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext) {
       continue
     }
     const member = plan.team.workers.find((row) => row.id === step.memberId)!
-    step.status = 'running'
-    writeTeamPlan(db, plan, 'start')
     try {
-      const followUp = step.reuseDispatchId
-        ? selectedTeamFollowUp(plan, step.memberId, step.reuseDispatchId, ctx)
-        : undefined
-      const terminal = followUp ? undefined : reusableTeamWorker(plan, step, ctx)
-      if (step.execution === 'reuse' && !terminal && !followUp) {
-        throw new Error('No matching reusable member is currently available')
-      }
+      const followUp = await teamReuseFollowUp(plan, step, ctx)
+      step.status = 'running'
+      await writeTeamPlan(db, plan, 'start')
       if (
-        !terminal &&
         !followUp &&
         (!isStructuredAgentId(member.agent) ||
           !(
@@ -88,14 +79,12 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext) {
             run: plan.runId,
             ...(followUp
               ? {}
-              : terminal
-                ? { terminal }
-                : {
-                    worktree: `id:${plan.workspaceId}`,
-                    agent: member.agent,
-                    model: member.model,
-                    effort: member.effort
-                  }),
+              : {
+                  worktree: `id:${plan.workspaceId}`,
+                  agent: member.agent,
+                  model: member.model,
+                  effort: member.effort
+                }),
             chatLineage: true
           },
           launchContext,
@@ -114,54 +103,51 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext) {
     } catch (error) {
       step.status = 'failed'
       step.error = error instanceof Error ? error.message : String(error)
-      writeTeamPlan(db, plan, 'start-failed')
+      await writeTeamPlan(db, plan, 'start-failed')
     }
   }
 }
 
-function reusableTeamWorker(plan: TeamPlan, step: TeamPlan['steps'][number], ctx: RpcContext) {
+/** A same-plan dependency selects its attempt only now, once that dependency is accepted. */
+async function pinResolvedReuse(
+  db: OrchestrationDb,
+  plan: TeamPlan,
+  step: TeamPlan['steps'][number],
+  target: TeamReuseTarget
+) {
+  if (
+    step.reusePlanId === target.plan.id &&
+    step.reuseStepKey === target.step.key &&
+    step.reuseDispatchId === target.dispatch.id
+  ) {
+    return
+  }
+  pinTeamReuseStep(step, target)
+  await writeTeamPlan(db, plan, 'reuse-pin')
+}
+
+async function teamReuseFollowUp(
+  plan: TeamPlan,
+  step: TeamPlan['steps'][number],
+  ctx: RpcContext
+): Promise<WorkerFollowUp | undefined> {
   if (step.execution === 'fresh') {
     return undefined
   }
   const db = ctx.runtime.getOrchestrationDb()
-  const member = plan.team.workers.find((row) => row.id === step.memberId)!
-  const previous = readTeamPlans(db)
-    .filter((row) => row.workspaceId === plan.workspaceId)
-    .toReversed()
-  for (const candidate of previous) {
-    const saved = candidate.team.workers.find((row) => row.id === member.id)
-    if (
-      !saved ||
-      saved.agent !== member.agent ||
-      saved.model !== member.model ||
-      saved.effort !== member.effort
-    ) {
-      continue
-    }
-    for (const prior of candidate.steps
-      .filter((row) => row.memberId === step.memberId && row.report)
-      .toReversed()) {
-      const dispatch = db.db
-        .prepare(
-          "SELECT assignee_handle FROM dispatch_contexts WHERE task_id = ? AND status = 'completed' ORDER BY rowid DESC LIMIT 1"
-        )
-        .get(prior.taskId)
-      const handle = typeof dispatch?.assignee_handle === 'string' ? dispatch.assignee_handle : null
-      if (!handle || db.getActiveDispatchForIdentity(handle)) {
-        continue
-      }
-      const structured = resolveStructuredWorkerIdentity(handle, db)
-      const record = structured && readStructuredAgentSessionRecord(structured.sessionId)
-      if (
-        structured &&
-        record?.provider === member.agent &&
-        (!member.model || record.options?.model === member.model) &&
-        (!member.effort || record.options?.effort === member.effort) &&
-        observeStructuredWorker(structured).status === 'live'
-      ) {
-        return handle
-      }
-    }
+  if (step.execution === 'reuse') {
+    const target = resolveStoredTeamReuse(db, plan, step)
+    await pinResolvedReuse(db, plan, step, target)
+    return selectedTeamFollowUp(plan, step, target, ctx)
   }
-  return undefined
+  const target = resolveImplicitTeamReuse(db, plan, step)
+  if (!target) {
+    return undefined
+  }
+  try {
+    return selectedTeamFollowUp(plan, step, target, ctx)
+  } catch {
+    // The prior conversation stopped being addressable between selection and launch.
+    return undefined
+  }
 }

@@ -8,6 +8,7 @@ import { toDelayedUpdate } from './updater-release-delay'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import { isMissingUpdateManifestFailure } from './updater-fallback'
 import { releaseSelectionPolicy } from './updater-release-policy'
+import { isReleaseChannelEnabled } from '../../../shared/updater/release-channel'
 import { ReleaseFeedPreflightError, type CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { UpdaterInstallExecution } from '../lifecycle/updater-install-execution'
@@ -120,7 +121,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
     const currentVersion = app.getVersion()
     const team = this.getTeamUpdatePolicy?.()
-    const { isPerfCheck, includePrerelease, delayDays, minimumVersion } = releaseSelectionPolicy({
+    const selection = releaseSelectionPolicy({
       team,
       variant,
       version: currentVersion,
@@ -129,6 +130,9 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       ignoreDelay: this.ignoreUpdateDelayOnce,
       getUpdateDelayDays: this.getUpdateDelayDays
     })
+    // Prerelease discovery is a configured channel, not an implicit upstream fallback.
+    const { isPerfCheck, delayDays, minimumVersion } = selection
+    const includePrerelease = selection.includePrerelease && isReleaseChannelEnabled('rc')
     this.configureTeamReleaseChannel(team, includePrerelease)
     this.ignoreUpdateDelayOnce = false
     const now = Date.now()

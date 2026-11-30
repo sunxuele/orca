@@ -1,5 +1,4 @@
-import { app, powerMonitor } from 'electron'
-import type { BrowserWindow } from 'electron'
+import { app, powerMonitor, type BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { ReleaseBuildListOptions } from '../releases/updater-release-build-cache'
 import {
@@ -30,12 +29,12 @@ import { sameTeamUpdateRestartScope } from './team-update-restart-record'
 import { configureMacShipItScheduling } from '../mac-install/macos-shipit-scheduling'
 import { handleElectronUpdaterProxyLogin } from './electron-updater-proxy-session'
 import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
+import { RELEASE_LATEST_DOWNLOAD_BASE } from '../../../shared/updater/release-source'
 import type {
   PreQuitCleanupFailureMode,
   UpdateInstallMode,
   UpdateInstallTrigger
 } from './updater-state'
-
 export type UpdaterSetupOptions = {
   getMainWindow?: () => BrowserWindow | null
   getLastUpdateCheckAt?: () => number | null
@@ -204,7 +203,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     if (this.activeUpdateSource === 'release') {
       autoUpdater.setFeedURL({
         provider: 'generic',
-        url: 'https://github.com/stablyai/orca/releases/latest/download'
+        url: RELEASE_LATEST_DOWNLOAD_BASE
       })
     }
     if (this.autoUpdaterInitialized) {

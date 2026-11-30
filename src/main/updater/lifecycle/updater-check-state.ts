@@ -1,5 +1,6 @@
 import { writeMainThreadDiagnosticMarker } from '../../diagnostics/main-thread-churn-probe'
 import { isWindowsSignatureCheckUnavailableFailure } from '../../../shared/updater/updater-windows-signature-check'
+import { isReleaseChannelEnabled } from '../../../shared/updater/release-channel'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { getRetainedLinuxPackageManualInstallStatus } from '../linux-package/linux-package-downloaded-status'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
@@ -28,16 +29,16 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
   protected getUpdateCheckVariant(options?: UpdateCheckOptions): UpdateCheckVariant {
     const teamChannel = this.getTeamUpdatePolicy?.()?.updateChannel
     if (teamChannel) {
-      return teamChannel === 'rc' ? 'prerelease' : 'default'
+      return teamChannel === 'rc' && isReleaseChannelEnabled('rc') ? 'prerelease' : 'default'
     }
     if (options?.includePerfPrerelease) {
-      return 'perf'
+      return isReleaseChannelEnabled('rc') ? 'perf' : 'default'
     }
     if (options?.includePrerelease) {
-      return 'prerelease'
+      return isReleaseChannelEnabled('rc') ? 'prerelease' : 'default'
     }
     // Persisted RC preference applies to routine checks; dev channels still require explicit tags.
-    if (this.getReleaseChannelOverride?.() === 'rc') {
+    if (this.getReleaseChannelOverride?.() === 'rc' && isReleaseChannelEnabled('rc')) {
       return 'prerelease'
     }
     return 'default'

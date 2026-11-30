@@ -151,6 +151,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
 
   protected canProceedWithInstall(version: string, trigger: UpdateInstallTrigger): boolean {
     if (
+      this.manualUpdateRequired() ||
       this.holdUpdateForTeamPolicy(version) ||
       (trigger === 'team-policy' && !this.isRequiredTeamUpdate(version))
     ) {

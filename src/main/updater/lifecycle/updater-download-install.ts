@@ -8,6 +8,7 @@ import {
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import { getReleaseNotesUrlForVersion } from '../../../shared/updater/release-channel'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   AUTO_UPDATE_RETRY_INTERVAL_MS,
@@ -25,6 +26,11 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     trigger: UpdateInstallTrigger = 'manual',
     isCurrentTeamRestart?: () => boolean
   ): void {
+    if (this.manualUpdateRequired()) {
+      // Direct IPC and older renderers must not bypass the manual-only policy.
+      this.sendToMainWindow('updater:quitAndInstallAborted')
+      return
+    }
     if (
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||
@@ -71,6 +77,15 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     status: UpdateStatus,
     { eligible, backgroundCheck }: { eligible: boolean; backgroundCheck: boolean }
   ): void {
+    if (status.state === 'available' && this.manualUpdateRequired()) {
+      this.sendStatus({
+        ...status,
+        manualUpdate: true,
+        releaseUrl: getReleaseNotesUrlForVersion(status.version),
+        automaticDownload: false
+      })
+      return
+    }
     if (status.state === 'available' && this.holdUpdateForTeamPolicy(status.version)) {
       return
     }
@@ -172,6 +187,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   private canDownloadAutomatically(version: string): boolean {
     return (
       app.isPackaged &&
+      !this.manualUpdateRequired() &&
       this.getAutomaticUpdates?.() === true &&
       this.implicitInstallOnQuit &&
       this.automaticDownloadOfferVersion === version &&
@@ -202,6 +218,17 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     const version =
       this.currentStatus.state === 'available' ? this.currentStatus.version : this.availableVersion
     if (!version || this.holdUpdateForTeamPolicy(version)) {
+      return
+    }
+    if (this.manualUpdateRequired()) {
+      recordUpdaterLifecycle('manual_update_download_blocked', { version })
+      this.clearAvailableUpdateContext()
+      this.sendStatus({
+        state: 'error',
+        ...updaterCodedMessage('manualUnsignedUpdate'),
+        version,
+        retryable: false
+      })
       return
     }
     // Enforce host installability in main for older renderers and direct IPC callers.

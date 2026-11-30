@@ -21,6 +21,19 @@ function ExternallyManagedNote(): React.JSX.Element {
   )
 }
 
+/** Unsigned fork builds are manual-only until the fork has its own signing certificate. */
+function ManualUpdateNote(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p className="text-xs leading-relaxed text-muted-foreground">
+      {t(
+        'updates.manualUnsigned.note',
+        'This fork build is unsigned. Download the installer from the release page and run it manually; in-app installation stays disabled.'
+      )}
+    </p>
+  )
+}
+
 export function UpdateAvailableRichContent({
   release,
   releasesBehind,
@@ -31,7 +44,8 @@ export function UpdateAvailableRichContent({
   onMediaLoad,
   onUpdate,
   onClose,
-  externallyManaged = false
+  externallyManaged = false,
+  manualUpdate = false
 }: {
   release: NonNullable<ChangelogData['release']>
   releasesBehind: number | null
@@ -43,6 +57,7 @@ export function UpdateAvailableRichContent({
   onUpdate: () => void
   onClose: () => void
   externallyManaged?: boolean
+  manualUpdate?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const showMedia =
@@ -110,9 +125,17 @@ export function UpdateAvailableRichContent({
       {externallyManaged ? (
         <ExternallyManagedNote />
       ) : (
-        <Button variant="default" size="sm" onClick={onUpdate} className="w-full cursor-pointer">
-          {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
-        </Button>
+        <>
+          {manualUpdate && <ManualUpdateNote />}
+          <Button variant="default" size="sm" onClick={onUpdate} className="w-full cursor-pointer">
+            {manualUpdate
+              ? t(
+                  'auto.components.settings.ReleaseChannelSection.downloadInstaller',
+                  'Download installer'
+                )
+              : t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
+          </Button>
+        </>
       )}
     </div>
   )
@@ -123,13 +146,15 @@ export function UpdateAvailableSimpleContent({
   releaseUrl,
   onUpdate,
   onClose,
-  externallyManaged = false
+  externallyManaged = false,
+  manualUpdate = false
 }: {
   version: string
   releaseUrl?: string
   onUpdate: () => void
   onClose: () => void
   externallyManaged?: boolean
+  manualUpdate?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -155,6 +180,8 @@ export function UpdateAvailableSimpleContent({
       </p>
       {externallyManaged ? (
         <ExternallyManagedNote />
+      ) : manualUpdate ? (
+        <ManualUpdateNote />
       ) : (
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t('auto.components.UpdateCard.fdd4a364fa', "Sessions won't be interrupted.")}
@@ -176,7 +203,12 @@ export function UpdateAvailableSimpleContent({
           onClick={onUpdate}
           className="mt-0.5 w-full cursor-pointer"
         >
-          {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
+          {manualUpdate
+            ? t(
+                'auto.components.settings.ReleaseChannelSection.downloadInstaller',
+                'Download installer'
+              )
+            : t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
         </Button>
       )}
     </div>

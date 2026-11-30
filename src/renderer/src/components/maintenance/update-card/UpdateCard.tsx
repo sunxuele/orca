@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
+import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-update-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStore } from '../../../store/index'
@@ -141,6 +143,10 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
+    if (status.state === 'available' && status.manualUpdate) {
+      openAppHttpLink(status.releaseUrl ?? getReleaseNotesUrlForVersion(status.version))
+      return
+    }
     hasStartedDownload.current = true
     if (!reassuranceSeen) {
       markReassuranceSeen()

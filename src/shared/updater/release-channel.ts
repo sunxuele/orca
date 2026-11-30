@@ -1,4 +1,10 @@
 import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
+import {
+  isReleaseChannelConfigured,
+  releaseRepoForChannel,
+  RELEASE_SOURCE,
+  UNSIGNED_RELEASE
+} from './release-source'
 
 export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'daily' | 'adhoc'
 
@@ -19,10 +25,10 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = 
 }
 
 /** Keep dev tags out of the 10-entry main releases feed, where hourlies would evict stable/RC updates. */
-export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
-export const DAILY_RELEASE_REPO = 'stablyai/orca-daily'
-export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
-export const MAIN_RELEASE_REPO = 'stablyai/orca'
+export const MAIN_RELEASE_REPO = RELEASE_SOURCE.channels.stable
+export const HOURLY_RELEASE_REPO = releaseRepoForChannel('hourly')
+export const DAILY_RELEASE_REPO = releaseRepoForChannel('daily')
+export const ADHOC_RELEASE_REPO = releaseRepoForChannel('adhoc')
 
 /** The dev channels, each published to its own repo rather than the main one. */
 const DEDICATED_REPO_CHANNELS = ['hourly', 'daily', 'adhoc'] as const
@@ -31,20 +37,27 @@ export type DedicatedRepoChannel = (typeof DEDICATED_REPO_CHANNELS)[number]
 
 const CHANNEL_RELEASE_REPOS: Record<ReleaseChannel, string> = {
   stable: MAIN_RELEASE_REPO,
-  rc: MAIN_RELEASE_REPO,
+  rc: releaseRepoForChannel('rc'),
   hourly: HOURLY_RELEASE_REPO,
   daily: DAILY_RELEASE_REPO,
   adhoc: ADHOC_RELEASE_REPO
+}
+
+export function isReleaseChannelEnabled(channel: ReleaseChannel): boolean {
+  return isReleaseChannelConfigured(channel)
 }
 
 export function isReleaseChannel(value: unknown): value is ReleaseChannel {
   return typeof value === 'string' && RELEASE_CHANNELS.includes(value as ReleaseChannel)
 }
 
-/** True for channels published outside the main repo. The updater reports these
+/** True for configured channels published outside the main repo. The updater reports these
  *  as a distinct source so a pinned dev build is never mistaken for a release. */
 export function hasDedicatedReleaseRepo(channel: ReleaseChannel): channel is DedicatedRepoChannel {
-  return (DEDICATED_REPO_CHANNELS as readonly ReleaseChannel[]).includes(channel)
+  return (
+    isReleaseChannelEnabled(channel) &&
+    (DEDICATED_REPO_CHANNELS as readonly ReleaseChannel[]).includes(channel)
+  )
 }
 
 /** Repository separation does not imply platform availability; dev workflows publish macOS/Windows, while Linux retains stable/RC. */
@@ -62,6 +75,9 @@ export function isChannelSupportedOnPlatform(
   channel: ReleaseChannel,
   platform: NodeJS.Platform
 ): boolean {
+  if (!isReleaseChannelEnabled(channel)) {
+    return false
+  }
   if (!hasDedicatedReleaseRepo(channel)) {
     return true
   }
@@ -77,14 +93,14 @@ export function requiresManualDevChannelInstall(options: {
   targetChannel: ReleaseChannel
 }): boolean {
   const { platform, runningChannel, targetChannel } = options
-  if (platform !== 'win32' || !hasDedicatedReleaseRepo(targetChannel)) {
+  if (platform !== 'win32' || !hasDedicatedReleaseRepo(targetChannel) || !UNSIGNED_RELEASE) {
     return false
   }
   return runningChannel === null || !hasDedicatedReleaseRepo(runningChannel)
 }
 
 export function getReleaseRepoForChannel(channel: ReleaseChannel): string {
-  return CHANNEL_RELEASE_REPOS[channel]
+  return isReleaseChannelEnabled(channel) ? CHANNEL_RELEASE_REPOS[channel] : MAIN_RELEASE_REPO
 }
 
 export function normalizeTagToVersion(tag: string): string {
@@ -179,8 +195,12 @@ export function getReleaseNotesUrlForVersion(version: string | null): string {
   const channel = version ? getVersionChannel(version) : null
   const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
   return version
-    ? `https://github.com/${repo}/releases/tag/v${normalizeTagToVersion(version)}`
+    ? releaseTagPageUrlForRepo(repo, `v${normalizeTagToVersion(version)}`)
     : `https://github.com/${repo}/releases`
+}
+
+function releaseTagPageUrlForRepo(repo: string, tag: string): string {
+  return `https://github.com/${repo}/releases/tag/${encodeURIComponent(tag)}`
 }
 
 /** Require each platform’s updater manifest: missing/in-progress platform legs must not offer picker entries whose downloads 404. */

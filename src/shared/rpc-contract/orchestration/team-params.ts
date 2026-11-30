@@ -1,8 +1,13 @@
 import { z } from 'zod'
 
 const text = z.string().trim().min(1).max(12000)
+const stepKey = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const conversationChoice = {
   execution: z.enum(['fresh', 'reuse']).optional(),
+  /** Source plan of the conversation; a new plan step may omit it to mean a dependency in this plan. */
+  reusePlanId: text.optional(),
+  reuseStepKey: stepKey.optional(),
+  /** Pin one attempt of the source step; omit to use its latest completed attempt. */
   reuseDispatchId: text.optional()
 }
 
@@ -16,9 +21,12 @@ const rerun = z.strictObject({
 })
 
 const step = z.strictObject({
-  key: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  key: stepKey,
   memberId: z.uuid(),
+  /** A new plan treats auto like fresh; rerun/rework resolves auto against the step's own history. */
   execution: z.enum(['auto', 'fresh', 'reuse']).default('auto'),
+  reusePlanId: text.optional(),
+  reuseStepKey: stepKey.optional(),
   reuseDispatchId: text.optional(),
   objective: text,
   dependsOn: z.array(z.string()).max(32),

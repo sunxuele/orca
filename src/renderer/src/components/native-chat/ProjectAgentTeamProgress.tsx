@@ -9,6 +9,7 @@ import type { NativeChatStructuredComposerTransport } from './composer/submit/na
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   type OrchestrationSessionWorkersResult,
@@ -74,6 +75,56 @@ function taskDependencies(task: OrchestrationSessionTask): string[] {
   }
 }
 
+type TeamProgressRead = { ok: true; result: OrchestrationSessionWorkersResult } | { ok: false }
+
+async function readTeamProgress(
+  target: RuntimeClientTarget,
+  sessionId: string
+): Promise<TeamProgressRead> {
+  try {
+    return {
+      ok: true,
+      result: await callRuntimeRpc<OrchestrationSessionWorkersResult>(
+        target,
+        ORCHESTRATION_SESSION_WORKERS_METHOD,
+        { session: sessionId, includeTasks: true },
+        { suppressFeatureInteraction: true, background: true }
+      )
+    }
+  } catch {
+    return { ok: false }
+  }
+}
+
+async function rerunTeamStep(args: {
+  target: RuntimeClientTarget
+  sessionId: string
+  taskId: string
+  managed: OrchestrationSessionTask['team']
+  send: ((text: string) => boolean | 'queued' | Promise<boolean>) | null
+}): Promise<boolean> {
+  try {
+    if (args.managed) {
+      await callRuntimeRpc(args.target, 'orchestration.teamRerun', {
+        session: args.sessionId,
+        body: {
+          operation: 'rerun',
+          requestId: createBrowserUuid(),
+          planId: args.managed.planId,
+          expectedRevision: args.managed.revision,
+          stepKey: args.managed.stepKey
+        }
+      })
+      return false
+    }
+    return !(await args.send!(
+      `Rerun the completed Orca task ${args.taskId} as a new tracked task. Use the original task spec and role, preserve the prior result, and report the new outcome here.`
+    ))
+  } catch {
+    return true
+  }
+}
+
 function ProjectAgentTeamProgress({
   sessionId,
   team,
@@ -105,30 +156,26 @@ function ProjectAgentTeamProgress({
         return
       }
       reading = true
-      try {
-        const result = await callRuntimeRpc<OrchestrationSessionWorkersResult>(
-          target,
-          ORCHESTRATION_SESSION_WORKERS_METHOD,
-          { session: sessionId, includeTasks: true },
-          { suppressFeatureInteraction: true, background: true }
-        )
-        if (active) {
-          setProgress(result)
-          setUnavailable(result.tasks === undefined)
-        }
-      } catch {
-        if (active) {
-          setUnavailable(true)
-        }
-      } finally {
-        reading = false
+      const outcome = await readTeamProgress(target, sessionId)
+      reading = false
+      if (!active) {
+        return
+      }
+      if (outcome.ok) {
+        setProgress(outcome.result)
+        setUnavailable(outcome.result.tasks === undefined)
+      } else {
+        setUnavailable(true)
       }
     }
-    void read()
-    const timer = setInterval(() => void read(), 2500)
+    const stop = installWindowVisibilityInterval({
+      run: () => void read(),
+      intervalMs: 2500,
+      slowWhileUnfocused: true
+    })
     return () => {
       active = false
-      clearInterval(timer)
+      stop()
     }
   }, [open, visible, sessionId, target])
   const byId = new Map(tasks.map((task) => [task.id, task]))
@@ -140,30 +187,15 @@ function ProjectAgentTeamProgress({
     }
     setRerunning(taskId)
     setFailed(false)
-    try {
-      if (managed) {
-        await callRuntimeRpc(target, 'orchestration.teamRerun', {
-          session: sessionId,
-          body: {
-            operation: 'rerun',
-            requestId: createBrowserUuid(),
-            planId: managed.planId,
-            expectedRevision: managed.revision,
-            stepKey: managed.stepKey
-          }
-        })
-        return
-      }
-      setFailed(
-        !(await send!(
-          `Rerun the completed Orca task ${taskId} as a new tracked task. Use the original task spec and role, preserve the prior result, and report the new outcome here.`
-        ))
-      )
-    } catch {
-      setFailed(true)
-    } finally {
-      setRerunning(null)
-    }
+    const nextFailed = await rerunTeamStep({
+      target,
+      sessionId,
+      taskId,
+      managed,
+      send
+    })
+    setFailed(nextFailed)
+    setRerunning(null)
   }
   return (
     <details

@@ -2,12 +2,8 @@ import type { RpcContext } from '../../rpc/core'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { chooseWorkerFollowUpPlacement } from '../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-choice'
 import type { WorkerFollowUp } from '../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'
-import {
-  readStructuredAgentSessionRecord,
-  resolveStructuredWorkerIdentity,
-  structuredWorkerSession
-} from '../terminal-authority/structured-sessions/structured-worker-authority'
-import { teamPlanForTask, type TeamPlan } from './team-store'
+import type { TeamPlan } from './team-store'
+import { assertTeamReuseTarget, type TeamReuseTarget } from './team-reuse-target'
 
 /** 列出主 Agent 所属计划中的已结算会话，保留每次派发和任务的关联。 */
 export function teamConversations(db: OrchestrationDb, plans: readonly TeamPlan[]) {
@@ -32,73 +28,19 @@ export function teamConversations(db: OrchestrationDb, plans: readonly TeamPlan[
   )
 }
 
-function readSelectedDispatch(
-  db: OrchestrationDb,
-  plan: TeamPlan,
-  memberId: string,
-  dispatchId: string
-) {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch?.assignee_handle || dispatch.status !== 'completed') {
-    throw new Error('The selected worker dispatch is missing or has not completed')
-  }
-  const source = teamPlanForTask(db, dispatch.task_id)
-  const sourceStep = source?.steps.find(
-    (step) =>
-      step.taskId === dispatch.task_id ||
-      step.history.some((attempt) => attempt.taskId === dispatch.task_id)
-  )
-  if (
-    source?.sessionId !== plan.sessionId ||
-    source.workspaceId !== plan.workspaceId ||
-    sourceStep?.memberId !== memberId
-  ) {
-    throw new Error('The selected dispatch does not belong to this team member')
-  }
-  return { dispatch, handle: dispatch.assignee_handle }
-}
-
-function requireMatchingSession(
-  db: OrchestrationDb,
-  plan: TeamPlan,
-  memberId: string,
-  handle: string
-) {
-  const identity = resolveStructuredWorkerIdentity(handle, db)
-  const member = plan.team.workers.find((row) => row.id === memberId)
-  if (!identity || !member) {
-    throw new Error('The selected worker conversation cannot be recovered')
-  }
-  const running = structuredWorkerSession(identity)
-  const record = readStructuredAgentSessionRecord(
-    running.kind === 'here' ? running.sessionId : identity.sessionId
-  )
-  const coordinator = readStructuredAgentSessionRecord(plan.sessionId)
-  if (
-    record?.provider !== member.agent ||
-    record.location.workspaceId !== plan.workspaceId ||
-    !coordinator ||
-    record.location.executionHostId !== coordinator.location.executionHostId ||
-    record.location.wslDistro !== coordinator.location.wslDistro ||
-    (member.model && record.options?.model !== member.model) ||
-    (member.effort && record.options?.effort !== member.effort)
-  ) {
-    throw new Error(
-      'The selected conversation does not match this member, workspace or execution host'
-    )
-  }
-}
-
-/** 复用只接受主 Agent 指定的团队派发，并由既有 Worker 生命周期继续该会话。 */
+/** 复用只接受已解析的团队来源，并由既有 Worker 生命周期继续该会话。 */
 export function selectedTeamFollowUp(
   plan: TeamPlan,
-  memberId: string,
-  dispatchId: string,
+  step: TeamPlan['steps'][number],
+  target: TeamReuseTarget,
   ctx: Pick<RpcContext, 'runtime'>
 ): WorkerFollowUp {
   const db = ctx.runtime.getOrchestrationDb()
-  const { dispatch, handle } = readSelectedDispatch(db, plan, memberId, dispatchId)
-  requireMatchingSession(db, plan, memberId, handle)
+  const { dispatch } = target
+  assertTeamReuseTarget(db, plan, step, target, {
+    allowFailed: target.plan.id === plan.id && target.step.key === step.key
+  })
+  const handle = dispatch.assignee_handle!
   const resource = db.getWorkerTerminalResourceByHandle(handle)
   if (!resource) {
     throw new Error('The selected worker conversation cannot be recovered')

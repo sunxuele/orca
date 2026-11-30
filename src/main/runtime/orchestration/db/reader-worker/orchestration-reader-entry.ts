@@ -1,15 +1,27 @@
-// The orchestration reader thread: read-only queries over the orchestration database, off the runtime's
-// thread. One request at a time (the client serializes them); each read's snapshot begins when it
-// arrives, so it sees every commit main finished before sending it.
+// The orchestration DB worker: read-only queries and team writes over the orchestration database,
+// off the runtime's thread. One request at a time (the client serializes them); each read's snapshot
+// begins when it arrives, so it sees every commit main finished before sending it. Team writes use a
+// second, writable connection so their transactions keep main's read connection out of the write path.
 import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
-import type { OrchestrationDbConnection } from '../orchestration-db'
+import { OrchestrationDb, type OrchestrationDbConnection } from '../orchestration-db'
+import { runTeamCommandInWorker, runTeamReportInWorker } from '../../team/team-write-transactions'
+import {
+  writeTeamPlanInWorker,
+  writeTeamSessionBindingInWorker
+} from '../../team/team-store-writes'
 import type {
   OrchestrationReaderRequest,
   OrchestrationReaderResponse
 } from './orchestration-reader-protocol'
+import type {
+  OrchestrationTeamWrite,
+  OrchestrationWorkerRequest,
+  OrchestrationWriterRequest,
+  OrchestrationWriterResponse
+} from './orchestration-writer-protocol'
 
 installWorkerSendLedger('orca-orchestration-reader')
 
@@ -61,6 +73,71 @@ function runRead(
   }
 }
 
+let writable: { path: string; db: OrchestrationDb } | null = null
+
+function connectionForWrite(path: string): OrchestrationDb {
+  if (writable?.path !== path) {
+    closeOrchestrationWriter()
+    writable = { path, db: new OrchestrationDb(path) }
+  }
+  return writable.db
+}
+
+/** Exported for tests, which run it in process behind the same asynchronous boundary. */
+export function handleOrchestrationWrite(
+  request: OrchestrationWriterRequest
+): OrchestrationWriterResponse {
+  try {
+    return {
+      id: request.id,
+      ok: true,
+      value: runWrite(connectionForWrite(request.path), request.write)
+    }
+  } catch (error) {
+    return {
+      id: request.id,
+      ok: false,
+      error: error instanceof Error ? error.message : String(error)
+    }
+  }
+}
+
+function runWrite(db: OrchestrationDb, write: OrchestrationTeamWrite): unknown {
+  switch (write.op) {
+    case 'writeSessionBinding':
+      return writeTeamSessionBindingInWorker(db, write.binding)
+    case 'writePlan':
+      writeTeamPlanInWorker(db, write.plan, write.event)
+      return { revision: write.plan.revision }
+    case 'command':
+      return runTeamCommandInWorker(
+        db,
+        write.operation,
+        write.caller,
+        write.planTeam,
+        write.fingerprint
+      )
+    case 'report':
+      return runTeamReportInWorker(
+        db,
+        write.operation,
+        write.caller,
+        write.fingerprint,
+        write.workerAutoReleaseEnabled
+      )
+  }
+}
+
+export function closeOrchestrationWriter(): void {
+  const closing = writable
+  writable = null
+  try {
+    closing?.db.close()
+  } catch {
+    // A connection that cannot close is dropped all the same; the next write opens a new one.
+  }
+}
+
 export function closeOrchestrationReader(): void {
   const closing = opened
   opened = null
@@ -69,12 +146,15 @@ export function closeOrchestrationReader(): void {
   } catch {
     // A connection that cannot close is dropped all the same; the next read opens a new one.
   }
+  closeOrchestrationWriter()
 }
 
 const port = parentPort
 if (port) {
-  port.on('message', (request: OrchestrationReaderRequest) => {
-    port.postMessage(handleOrchestrationRead(request))
+  port.on('message', (request: OrchestrationWorkerRequest) => {
+    port.postMessage(
+      'write' in request ? handleOrchestrationWrite(request) : handleOrchestrationRead(request)
+    )
   })
   port.on('close', closeOrchestrationReader)
 }

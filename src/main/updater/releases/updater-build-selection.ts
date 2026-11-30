@@ -3,6 +3,7 @@ import {
   getVersionChannel,
   hasDedicatedReleaseRepo,
   isChannelSupportedOnPlatform,
+  isReleaseChannelEnabled,
   RELEASE_CHANNEL_LABELS,
   requiresManualDevChannelInstall,
   type ReleaseBuild,
@@ -92,6 +93,24 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
   protected async checkForPinnedBuild(channel: ReleaseChannel, tag: string): Promise<void> {
     if (!app.isPackaged) {
       this.sendStatus({ state: 'not-available', userInitiated: true })
+      return
+    }
+    if (!isReleaseChannelEnabled(channel)) {
+      this.sendStatus({
+        state: 'error',
+        ...updaterCodedMessage('unknownReleaseChannel', {
+          channel: RELEASE_CHANNEL_LABELS[channel]
+        }),
+        userInitiated: true
+      })
+      return
+    }
+    if (this.manualUpdateRequired()) {
+      this.sendStatus({
+        state: 'error',
+        ...updaterCodedMessage('manualUnsignedUpdate'),
+        userInitiated: true
+      })
       return
     }
     // Enforce platform artifact availability in main; renderer-disabled options do not protect IPC.

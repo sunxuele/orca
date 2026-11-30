@@ -40,6 +40,25 @@ const emptyWorker = (): RepoAgentTeam['workers'][number] => ({
   id: createNonSecureContextUuid()
 })
 
+async function persistTeamTemplates(args: {
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  templates: AgentTeamTemplate[]
+  onSaved: () => void
+  setSaving: (saving: boolean) => void
+  setFailed: (failed: boolean) => void
+}): Promise<void> {
+  args.setSaving(true)
+  args.setFailed(false)
+  try {
+    await args.updateSettings({ agentTeamTemplates: args.templates })
+    args.onSaved()
+  } catch {
+    args.setFailed(true)
+  } finally {
+    args.setSaving(false)
+  }
+}
+
 function memberFields(
   layout: {
     label: string
@@ -169,16 +188,13 @@ export function AgentTeamTemplatesSetting({
       setFailed(true)
       return
     }
-    setSaving(true)
-    setFailed(false)
-    try {
-      await updateSettings({ agentTeamTemplates: parsed.data })
-      cancelDraft()
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+    await persistTeamTemplates({
+      updateSettings,
+      templates: parsed.data,
+      onSaved: cancelDraft,
+      setSaving,
+      setFailed
+    })
   }
 
   async function deleteTemplate(templateId: string): Promise<void> {
@@ -189,19 +205,18 @@ export function AgentTeamTemplatesSetting({
       setFailed(true)
       return
     }
-    setSaving(true)
-    setFailed(false)
-    try {
-      await updateSettings({ agentTeamTemplates: parsed.data })
-      setConfirmDeleteId(null)
-      if (editingId === templateId) {
-        cancelDraft()
-      }
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
+    await persistTeamTemplates({
+      updateSettings,
+      templates: parsed.data,
+      onSaved: () => {
+        setConfirmDeleteId(null)
+        if (editingId === templateId) {
+          cancelDraft()
+        }
+      },
+      setSaving,
+      setFailed
+    })
   }
 
   return (

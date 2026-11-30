@@ -22,7 +22,10 @@ import { formatUpdateDelayDate } from './update-delay-copy'
 import { useNow } from '@/lib/window-activity/use-now'
 import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
-import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
+import {
+  openAppHttpLink,
+  openAppHttpLinkFromAnchor
+} from '@/lib/browser/navigation/app-http-link-open'
 
 export function GeneralUpdateSettingsSection({
   children
@@ -142,7 +145,24 @@ export function GeneralUpdateSettingsSection({
             )}
           </Button>
 
-          {updateStatus.state === 'available' && !updateStatus.externallyManaged ? (
+          {updateStatus.state === 'available' && updateStatus.manualUpdate ? (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() =>
+                openAppHttpLink(
+                  updateStatus.releaseUrl ?? getReleaseNotesUrlForVersion(updateStatus.version)
+                )
+              }
+              className="gap-2"
+            >
+              <Download className="size-3.5" />
+              {t(
+                'auto.components.settings.ReleaseChannelSection.downloadInstaller',
+                'Download installer'
+              )}
+            </Button>
+          ) : updateStatus.state === 'available' && !updateStatus.externallyManaged ? (
             <Button
               variant="default"
               size="sm"
@@ -233,11 +253,17 @@ export function GeneralUpdateSettingsSection({
                     'Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself.',
                     { version: updateStatus.version }
                   )
-                : t(
-                    'auto.components.settings.GeneralUpdateSettingsSection.versionAvailable',
-                    'Version {{version}} is available.',
-                    { version: updateStatus.version }
-                  )}
+                : updateStatus.manualUpdate
+                  ? t(
+                      'updates.manualUnsigned.versionAvailable',
+                      'Version {{version}} is available. Download the installer from the fork release page and run it manually; in-app installation stays disabled.',
+                      { version: updateStatus.version }
+                    )
+                  : t(
+                      'auto.components.settings.GeneralUpdateSettingsSection.versionAvailable',
+                      'Version {{version}} is available.',
+                      { version: updateStatus.version }
+                    )}
               {updateStatus.source !== 'local' && (
                 <a
                   href={

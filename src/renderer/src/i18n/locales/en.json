@@ -26163,7 +26163,8 @@
       "rateLimitedInMinutes_other": "GitHub rate limit reached. Try again in about {{count}} minutes.",
       "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Orca can use your account's higher limit.",
       "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Orca can use your account's higher limit.",
-      "teamUpdatePolicy": "Your team manages Orca updates."
+      "teamUpdatePolicy": "Your team manages Orca updates.",
+      "manualUnsignedUpdate": "This Orca fork build is unsigned. Download the installer from the fork release page and run it manually; Orca will not install it in-app."
     },
     "automatic": {
       "downloading": "Downloading Orca {{version}}…",
@@ -26185,7 +26186,11 @@
       "deadline": "Restart by {{deadline}}. Orca saves your sessions before restarting.",
       "download": "Open downloads"
     },
-    "remoteUpdateBusy": "This server is already updating. Check again once it finishes."
+    "remoteUpdateBusy": "This server is already updating. Check again once it finishes.",
+    "manualUnsigned": {
+      "note": "This fork build is unsigned. Download the installer from the release page and run it manually; in-app installation stays disabled.",
+      "versionAvailable": "Version {{version}} is available. Download the installer from the fork release page and run it manually; in-app installation stays disabled."
+    }
   },
   "jira": {
     "connect": {

@@ -1,19 +1,18 @@
+import { z } from 'zod'
 import type { RpcContext } from '../../rpc/core'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { TeamOperationInput } from '../../../../shared/rpc-contract/orchestration/team-params'
 import { stopWorkerAndHelpers } from '../../rpc/methods/orchestration/worker/worker-stop'
 import { getActiveDispatchForTask } from '../db/dispatch-context/task-dispatch-reconciliation'
-import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
+import { orchestrationDbWorker } from '../db/reader-worker/orchestration-reader-client'
+import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { sessionCaller } from './team-authority'
-import { createTeamPlan, requireCoordinatorPlan, changeTeamPlan } from './team-plan-transitions'
 import { reconcileTeam, scheduleTeam } from './team-scheduler'
 import {
   readTeamPlans,
   readTeamSessionBinding,
-  writeTeamPlan,
   replayTeamRequest,
-  rememberTeamRequest,
-  teamPlanForTask,
+  TeamPlanState,
   type TeamPlan
 } from './team-store'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -65,7 +64,7 @@ async function executeTeam(operation: TeamOperationInput, ctx: RpcContext) {
         (!operation.planId || plan.id === operation.planId)
     )
     for (const plan of plans) {
-      reconcileTeam(db, plan)
+      await reconcileTeam(db, plan)
       if (plan.sessionId === caller.sessionId) {
         await advanceTeam(plan, ctx)
       }
@@ -84,20 +83,16 @@ async function executeTeam(operation: TeamOperationInput, ctx: RpcContext) {
   if (operation.operation === 'report') {
     return reportTeam(operation, ctx, fingerprint)
   }
-  const plan = runLifecycleWriteTransaction(db.db, 'team_command', () => {
-    const current =
-      operation.operation === 'plan'
-        ? createTeamPlan(operation, ctx, caller, planTeam!)
-        : requireCoordinatorPlan(operation, db, caller)
-    if (operation.operation !== 'plan') {
-      changeTeamPlan(operation, current, db)
-    }
-    writeTeamPlan(db, current, operation.operation)
-    rememberTeamRequest(db, operation.requestId, caller.sessionId, fingerprint, {
-      planId: current.id
+  const { plan } = z.object({ plan: TeamPlanState }).parse(
+    await orchestrationDbWorker().writeTeam(db, {
+      op: 'command',
+      operation,
+      caller,
+      planTeam,
+      fingerprint
     })
-    return current
-  })
+  )
+  db.sessionWorkersListener?.(plan.sessionId)
   await advanceTeam(plan, ctx)
   return { planId: plan.id }
 }
@@ -140,60 +135,38 @@ async function advanceTeam(plan: TeamPlan, ctx: RpcContext) {
   }
 }
 
-function reportTeam(
+async function reportTeam(
   operation: Extract<TeamOperationInput, { operation: 'report' }>,
   ctx: RpcContext,
   fingerprint: string
 ) {
   const caller = sessionCaller(ctx)
   const db = ctx.runtime.getOrchestrationDb()
-  const plan = teamPlanForTask(db, operation.taskId)
-  const step = plan?.steps.find((row) => row.taskId === operation.taskId)
-  const dispatch = db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
-  if (!plan || !step || plan.status !== 'active' || dispatch?.task_id !== step.taskId) {
-    throw new Error('Only the current dispatched worker can report this step')
-  }
-  step.report = {
-    outcome: operation.outcome,
-    summary: operation.summary,
-    artifacts: operation.artifacts
-  }
-  step.status = 'awaitingReview'
-  const recipient = `run:${plan.runId}`
-  runLifecycleWriteTransaction(db.db, 'team_report', () => {
-    const settlement = db.settleWorkerReportInTransaction({
-      taskId: step.taskId,
-      dispatchId: dispatch.id,
-      outcome: operation.outcome,
-      result: JSON.stringify(step.report),
-      structuredTeamReport: true
+  const result = z
+    .object({
+      sessionId: z.string(),
+      planId: z.string(),
+      status: z.string(),
+      recipient: z.string(),
+      dispatchId: z.string()
     })
-    if (settlement.action !== 'settled') {
-      throw new Error('Worker report settlement was refused')
-    }
-    writeTeamPlan(db, plan, 'report')
-    rememberTeamRequest(db, operation.requestId, caller.sessionId, fingerprint, {
-      planId: plan.id,
-      status: step.status
-    })
-    db.insertMessage({
-      from: caller.address,
-      to: recipient,
-      runId: plan.runId,
-      senderDispatchId: dispatch.id,
-      subject: `Team review required: ${step.key}`,
-      type: 'status',
-      body: JSON.stringify({
-        planId: plan.id,
-        stepKey: step.key,
-        report: step.report,
-        next: 'Inspect current revision and review this structured report.'
+    .parse(
+      await orchestrationDbWorker().writeTeam(db, {
+        op: 'report',
+        operation,
+        caller,
+        fingerprint,
+        workerAutoReleaseEnabled: db.workerAutoReleaseEnabled?.() !== false
       })
-    })
-  })
-  captureReportedWorkerResumeSession(ctx.runtime, db, dispatch.id)
-  ctx.runtime.notifyMessageArrived(recipient, 'status')
-  return { planId: plan.id, status: step.status }
+    )
+  captureReportedWorkerResumeSession(ctx.runtime, db, result.dispatchId)
+  revokeAgentSessionPublicationFences([JSON.stringify(['worker', result.dispatchId])])
+  db.sessionWorkersListener?.(result.sessionId)
+  db.workerStatusListener?.(result.dispatchId, 'written')
+  db.workerDockSources.changedDispatch(result.dispatchId)
+  db.workerTerminalAutoReleaseListener?.()
+  ctx.runtime.notifyMessageArrived(result.recipient, 'status')
+  return { planId: result.planId, status: result.status }
 }
 
 /** 启动后恢复已持久化的计划，启动中断交由任务记录判定。 */

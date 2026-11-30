@@ -22935,7 +22935,8 @@
       "teamUpdatePolicy": "您的團隊管理 Orca 更新。",
       "automaticInstallCheckpointFailed": "Orca 無法在重新啟動前儲存目前的視窗。請再次嘗試安裝更新。",
       "automaticInstallTerminalBusy": "重新啟動會結束部分終端機工作階段。Orca 會在之後檢查更新時重試。",
-      "macStagingTimeout": "macOS 仍在準備更新。如果此狀態持續，請結束並重新開啟 Orca。"
+      "macStagingTimeout": "macOS 仍在準備更新。如果此狀態持續，請結束並重新開啟 Orca。",
+      "manualUnsignedUpdate": "此 Orca 分支組建未簽名。請從分支發布頁下載安裝程式並手動執行；Orca 不會在應用程式內安裝它。"
     },
     "emergencyRequired": {
       "title": "必須更新至 Orca {{version}}",
@@ -22951,6 +22952,10 @@
       "manual": "自動安裝失敗。請手動安裝此更新。",
       "deadline": "請在 {{deadline}} 前重新啟動。Orca 會在重新啟動前儲存您的工作階段。",
       "download": "開啟下載項目"
+    },
+    "manualUnsigned": {
+      "note": "此分支組建未簽名。請從發布頁下載安裝程式並手動執行；應用程式內安裝維持停用。",
+      "versionAvailable": "版本 {{version}} 可用。請從分支發布頁下載安裝程式並手動執行；應用程式內安裝維持停用。"
     }
   },
   "jira": {

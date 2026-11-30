@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { pathToFileURL } from 'node:url'
+import { DEFAULT_RELEASE_REPOSITORY } from '../release-source.mjs'
 
 const API_VERSION = '2022-11-28'
 
@@ -94,7 +95,7 @@ async function main() {
   // Windows pwsh does not expand bash-style $TAG argv; fall back to exported TAG.
   const tag = process.argv[2] || process.env.TAG
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
-  const repo = process.env.GITHUB_REPOSITORY || 'stablyai/orca'
+  const repo = process.env.GITHUB_REPOSITORY || DEFAULT_RELEASE_REPOSITORY
   const restored = await restorePublishedDesktopReleasesToDraft({
     repo,
     tag,

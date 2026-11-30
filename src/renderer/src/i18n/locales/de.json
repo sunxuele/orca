@@ -23274,7 +23274,8 @@
       "teamUpdatePolicy": "Das Team verwaltet Orca-Updates.",
       "automaticInstallCheckpointFailed": "Orca konnte das aktuelle Fenster vor dem Neustart nicht sichern. Versuche erneut, das Update zu installieren.",
       "automaticInstallTerminalBusy": "Einige Terminals würden beim Neustart beendet. Orca versucht es bei einer späteren Update-Prüfung erneut.",
-      "macStagingTimeout": "macOS bereitet das Update noch vor. Falls es dabei bleibt, beende Orca und öffne es erneut."
+      "macStagingTimeout": "macOS bereitet das Update noch vor. Falls es dabei bleibt, beende Orca und öffne es erneut.",
+      "manualUnsignedUpdate": "This Orca fork build is unsigned. Download the installer from the fork release page and run it manually; Orca will not install it in-app."
     },
     "emergencyRequired": {
       "title": "Orca {{version}} ist erforderlich",
@@ -23290,6 +23291,10 @@
       "manual": "Die automatische Installation ist fehlgeschlagen. Dieses Update manuell installieren.",
       "deadline": "Neustart bis {{deadline}}. Orca speichert die Sitzungen vor dem Neustart.",
       "download": "Downloads öffnen"
+    },
+    "manualUnsigned": {
+      "note": "This fork build is unsigned. Download the installer from the release page and run it manually; in-app installation stays disabled.",
+      "versionAvailable": "Version {{version}} is available. Download the installer from the fork release page and run it manually; in-app installation stays disabled."
     }
   },
   "jira": {

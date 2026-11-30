@@ -10,6 +10,8 @@ export const UPDATER_FAILURE_COPY = {
   channelUnsupportedPlatform: '{{channel}} builds are produced only for macOS and Windows.',
   unsignedDevChannel:
     "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
+  manualUnsignedUpdate:
+    'This Orca fork build is unsigned. Download the installer from the fork release page and run it manually; Orca will not install it in-app.',
   linuxPackageMissing:
     'The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.',
   linuxPackageNotRegular:

@@ -98,6 +98,8 @@ export type UpdateStatus = (
       /** Linux only: a package manager owns this install, so Orca cannot apply the update itself.
        *  Additive and optional — older clients simply keep offering their own download. */
       externallyManaged?: boolean
+      /** Unsigned/manual releases may be checked and downloaded by hand, but never installed in-app. */
+      manualUpdate?: true
     }
   | {
       state: 'not-available'

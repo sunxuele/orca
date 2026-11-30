@@ -1,6 +1,9 @@
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { useAppStore } from '@/store'
@@ -30,7 +33,8 @@ export function repoForWorktree(
   if (!hostId) {
     return null
   }
-  return findRepoForHost(state.repos, getRepoIdFromWorktreeId(worktreeId), { hostId })
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  return state.repos.find((repo) => repoMatchesHostIdentity(repo, repoId, hostId)) ?? null
 }
 
 export function agentTeamTemplates(
@@ -54,7 +58,7 @@ function folderWorkspaceRow(state: ReturnType<typeof useAppStore.getState>, work
   if (scope?.type !== 'folder') {
     return null
   }
-  const rows = state.folderWorkspaces ?? []
+  const rows = selectFolderWorkspaces(state) ?? []
   const hostId = getKnownExecutionHostIdForWorktree(state, worktreeId)
   return (
     findFolderWorkspaceRecord(rows, scope.folderWorkspaceId, hostId ?? undefined) ??

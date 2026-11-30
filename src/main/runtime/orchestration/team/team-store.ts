@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { orchestrationDbWorker } from '../db/reader-worker/orchestration-reader-client'
 import { repoAgentTeamSchema } from '../../../../shared/repository/repo-agent-team'
-import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 
 export const TeamPlanState = z.object({
   id: z.string(),
@@ -17,7 +17,11 @@ export const TeamPlanState = z.object({
     z.object({
       key: z.string(),
       memberId: z.string(),
+      /** A new plan stores fresh; rerun/rework may keep auto to prefer this step's prior session. */
       execution: z.enum(['auto', 'fresh', 'reuse']).default('auto'),
+      /** Explicit source relation; both are present when reuse crosses plans or steps. */
+      reusePlanId: z.string().optional(),
+      reuseStepKey: z.string().optional(),
       reuseDispatchId: z.string().optional(),
       objective: z.string(),
       acceptance: z.array(z.string()),
@@ -58,7 +62,7 @@ export type TeamSessionBinding = z.infer<typeof TeamSessionBindingState>
 const initialized = new WeakSet<OrchestrationDb>()
 const bindingsInitialized = new WeakSet<OrchestrationDb>()
 
-function installTeamBindingStore(db: OrchestrationDb) {
+export function installTeamBindingStore(db: OrchestrationDb) {
   if (bindingsInitialized.has(db)) {
     return
   }
@@ -108,40 +112,26 @@ export function readTeamSessionBinding(
 }
 
 /** First write wins: a retry of the same create must replay the team the session started with. */
-export function writeTeamSessionBinding(db: OrchestrationDb, binding: TeamSessionBinding) {
-  installTeamBindingStore(db)
-  const normalized = TeamSessionBindingState.parse(binding)
-  runLifecycleWriteTransaction(db.db, 'team_session_binding', () => {
-    db.db
-      .prepare(
-        'INSERT INTO team_session_bindings(session_id, state) VALUES(?,?) ON CONFLICT(session_id) DO NOTHING'
-      )
-      .run(normalized.sessionId, JSON.stringify(normalized))
+export async function writeTeamSessionBinding(
+  db: OrchestrationDb,
+  binding: TeamSessionBinding
+): Promise<TeamSessionBinding> {
+  const stored = await orchestrationDbWorker().writeTeam(db, {
+    op: 'writeSessionBinding',
+    binding
   })
-  const stored = readTeamSessionBinding(db, normalized.sessionId)
-  if (!stored || JSON.stringify(stored) !== JSON.stringify(normalized)) {
-    throw new Error('This session already started with a different project team')
-  }
-  return stored
+  return TeamSessionBindingState.parse(stored)
 }
 
-export function writeTeamPlan(db: OrchestrationDb, plan: TeamPlan, event: string) {
-  installTeamStore(db)
-  runLifecycleWriteTransaction(db.db, 'team_plan_write', () => {
-    const next = { ...plan, revision: plan.revision + 1 }
-    const result = db.db
-      .prepare(
-        "INSERT INTO team_plans(id, session_id, state) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state WHERE json_extract(team_plans.state, '$.revision') = ?"
-      )
-      .run(plan.id, plan.sessionId, JSON.stringify(next), plan.revision)
-    if (result.changes !== 1) {
-      throw new Error('Team plan changed concurrently')
-    }
-    plan.revision = next.revision
-    db.db
-      .prepare('INSERT INTO team_events(plan_id,revision,event) VALUES(?,?,?)')
-      .run(plan.id, plan.revision, event)
-  })
+export async function writeTeamPlan(
+  db: OrchestrationDb,
+  plan: TeamPlan,
+  event: string
+): Promise<void> {
+  const result = z
+    .object({ revision: z.number() })
+    .parse(await orchestrationDbWorker().writeTeam(db, { op: 'writePlan', plan, event }))
+  plan.revision = result.revision
   db.sessionWorkersListener?.(plan.sessionId)
 }
 

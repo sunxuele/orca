@@ -24,10 +24,12 @@ import {
   getVersionChannel,
   hasDedicatedReleaseRepo,
   isChannelSupportedOnPlatform,
+  isReleaseChannelEnabled,
   requiresManualDevChannelInstall,
   type ReleaseBuild,
   type ReleaseChannel
 } from '../../../../../shared/updater/release-channel'
+import { UNSIGNED_RELEASE } from '../../../../../shared/updater/release-source'
 
 const CHANNEL_DESCRIPTIONS: Record<ReleaseChannel, (t: Translate) => string> = {
   stable: (t) =>
@@ -159,11 +161,13 @@ export function ReleaseChannelSection(): React.JSX.Element {
 
   const isRunningBuild = selectedBuild?.version === appVersion
   // Signed Windows builds reject unsigned dev installers through publisher validation; entry to dev requires manual download, while returns work normally.
-  const needsManualInstall = requiresManualDevChannelInstall({
-    platform,
-    runningChannel,
-    targetChannel: activeChannel
-  })
+  const needsManualInstall =
+    (platform === 'win32' && UNSIGNED_RELEASE) ||
+    requiresManualDevChannelInstall({
+      platform,
+      runningChannel,
+      targetChannel: activeChannel
+    })
 
   const handleDownloadInstaller = (build: ReleaseBuild): void => {
     // Fall back to release assets when installer naming is unexpected.
@@ -200,8 +204,8 @@ export function ReleaseChannelSection(): React.JSX.Element {
           }
           ariaLabel={title}
           wrap
-          // Show unsupported channels disabled with reasons so users can discover why they are unavailable.
-          options={RELEASE_CHANNELS.map((channel) => {
+          // Only channels this fork publishes are selectable; others are disabled build policy.
+          options={RELEASE_CHANNELS.filter(isReleaseChannelEnabled).map((channel) => {
             const supported = isChannelSupportedOnPlatform(channel, platform)
             const label = getReleaseChannelLabel(channel, t)
             return {

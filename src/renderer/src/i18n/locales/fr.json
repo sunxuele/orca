@@ -23882,7 +23882,8 @@
       "rateLimitedInMinutesSignedOut_many": "Limite de débit GitHub atteinte. Réessayez dans environ {{count}} minutes ou exécutez `gh auth login` pour qu'Orca puisse utiliser la limite plus élevée de votre compte.",
       "automaticInstallCheckpointFailed": "Orca n’a pas pu enregistrer la fenêtre actuelle avant le redémarrage. Réessayez d’installer la mise à jour.",
       "automaticInstallTerminalBusy": "Certains terminaux seraient fermés au redémarrage. Orca réessaiera lors d’une prochaine vérification des mises à jour.",
-      "macStagingTimeout": "macOS prépare toujours la mise à jour. Si cela persiste, quittez Orca et rouvrez-le."
+      "macStagingTimeout": "macOS prépare toujours la mise à jour. Si cela persiste, quittez Orca et rouvrez-le.",
+      "manualUnsignedUpdate": "This Orca fork build is unsigned. Download the installer from the fork release page and run it manually; Orca will not install it in-app."
     },
     "emergencyRequired": {
       "title": "Orca {{version}} est requis",
@@ -23898,6 +23899,10 @@
       "manual": "L’installation automatique a échoué. Installez cette mise à jour manuellement.",
       "deadline": "Redémarrez d’ici {{deadline}}. Orca enregistre vos sessions avant de redémarrer.",
       "download": "Ouvrir les téléchargements"
+    },
+    "manualUnsigned": {
+      "note": "This fork build is unsigned. Download the installer from the release page and run it manually; in-app installation stays disabled.",
+      "versionAvailable": "Version {{version}} is available. Download the installer from the fork release page and run it manually; in-app installation stays disabled."
     }
   },
   "onboarding": {

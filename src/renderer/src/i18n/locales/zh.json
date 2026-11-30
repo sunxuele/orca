@@ -25621,7 +25621,8 @@
       "teamUpdatePolicy": "你的团队管理着 Orca 更新",
       "automaticInstallCheckpointFailed": "Orca 无法在重启前保存当前窗口。请重试安装更新。",
       "automaticInstallTerminalBusy": "重启会结束部分终端会话。Orca 会在之后检查更新时重试。",
-      "macStagingTimeout": "macOS 仍在准备更新。如果长时间停留在此状态，请退出并重新打开 Orca。"
+      "macStagingTimeout": "macOS 仍在准备更新。如果长时间停留在此状态，请退出并重新打开 Orca。",
+      "manualUnsignedUpdate": "该 Orca 分支构建未签名。请从分支发布页下载安装包并手动运行；Orca 不会在应用内安装它。"
     },
     "automatic": {
       "downloading": "正在下载 Orca {{version}}…",
@@ -25643,7 +25644,11 @@
       "deadline": "请在 {{deadline}} 前重启，Orca 会在重启前保存你的会话",
       "download": "打开下载页面"
     },
-    "remoteUpdateBusy": "此服务器已在更新中。请在更新完成后重新检查"
+    "remoteUpdateBusy": "此服务器已在更新中。请在更新完成后重新检查",
+    "manualUnsigned": {
+      "note": "此分支构建未签名。请从发布页下载安装包并手动运行；应用内安装保持禁用。",
+      "versionAvailable": "版本 {{version}} 可用。请从分支发布页下载安装包并手动运行；应用内安装保持禁用。"
+    }
   },
   "onboarding": {
     "language": {

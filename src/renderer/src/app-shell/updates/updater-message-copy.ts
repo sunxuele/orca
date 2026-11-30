@@ -65,6 +65,8 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
           channel: getReleaseChannelLabel(channel)
         })
   },
+  manualUnsignedUpdate: () =>
+    translate('updates.failure.manualUnsignedUpdate', UPDATER_FAILURE_COPY.manualUnsignedUpdate),
   linuxPackageMissing: () =>
     translate('updates.failure.linuxPackageMissing', UPDATER_FAILURE_COPY.linuxPackageMissing),
   linuxPackageNotRegular: () =>

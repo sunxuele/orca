@@ -90,9 +90,6 @@ const {
   verifyAppImageNodeRuntimeServesPty
 } = require('./scripts/desktop-distribution/linux/appimage-node-runtime.cjs')
 const {
-  signWindowsUninstallerViaSignPath
-} = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
-const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
 
@@ -100,14 +97,18 @@ const {
   buildMacNativeAddon
 } = require('./scripts/desktop-distribution/macos/build-macos-native-addon.cjs')
 
+const releaseSource = require('../release-source.json')
+const configuredReleaseChannels = new Set(Object.keys(releaseSource.channels))
+const isConfiguredChannel = (channel) => configuredReleaseChannels.has(channel)
+
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
-const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
-const isMacDaily = process.env.ORCA_MAC_DAILY === '1'
-const isMacAdhoc = process.env.ORCA_MAC_ADHOC === '1'
+const isMacHourly = isConfiguredChannel('hourly') && process.env.ORCA_MAC_HOURLY === '1'
+const isMacDaily = isConfiguredChannel('daily') && process.env.ORCA_MAC_DAILY === '1'
+const isMacAdhoc = isConfiguredChannel('adhoc') && process.env.ORCA_MAC_ADHOC === '1'
 // Keep Windows dev flags separate: mac flags enable hardened runtime/notarization/global signing, which would demand an unavailable Windows cert.
-const isWinHourly = process.env.ORCA_WIN_HOURLY === '1'
-const isWinDaily = process.env.ORCA_WIN_DAILY === '1'
-const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
+const isWinHourly = isConfiguredChannel('hourly') && process.env.ORCA_WIN_HOURLY === '1'
+const isWinDaily = isConfiguredChannel('daily') && process.env.ORCA_WIN_DAILY === '1'
+const isWinAdhoc = isConfiguredChannel('adhoc') && process.env.ORCA_WIN_ADHOC === '1'
 const isWinDevChannel = isWinHourly || isWinDaily || isWinAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacDaily || isMacAdhoc
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
@@ -123,14 +124,20 @@ const devChannelBuildVersion = isHourlyChannel
     : isAdhocChannel
       ? process.env.ORCA_ADHOC_BUILD_VERSION
       : undefined
-// Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc/daily from hourly subscribers too.
-const devChannelRepo = isHourlyChannel
-  ? 'orca-hourly'
+const devChannelName = isHourlyChannel
+  ? 'hourly'
   : isDailyChannel
-    ? 'orca-daily'
+    ? 'daily'
     : isAdhocChannel
-      ? 'orca-adhoc'
+      ? 'adhoc'
       : null
+// Publishing targets come from the checked-in fork source, never from an upstream owner or env fallback.
+const devChannelRepository = devChannelName ? releaseSource.channels[devChannelName] : undefined
+const [devChannelOwner, devChannelRepo] = devChannelRepository
+  ? devChannelRepository.split('/')
+  : []
+const releaseOwner = devChannelOwner ?? releaseSource.owner
+const releaseRepo = devChannelRepo ?? releaseSource.repo
 const appId = 'com.stablyai.orca'
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
@@ -504,6 +511,7 @@ module.exports = {
       writeMacBuildCompatibility(resourcesDir, { version, commit, architecture })
     }
     stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)
+    stampUpdaterCacheDirName(resourcesDir)
     // Before the prune, which drops the copied packages' type declarations too.
     copyPackagedTranscribeCpp(
       readPackage,
@@ -620,14 +628,12 @@ module.exports = {
   },
   win: {
     executableName: 'Orca',
-    // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
-    // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
-    // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
+    // Publisher identity is checked by electron-updater's built-in Authenticode verification. Unsigned
+    // builds still name the future fork certificate here; they are never installed in-app until signed.
+    // Future signed builds use electron-builder's normal own-certificate env path, never upstream SignPath.
     signtoolOptions: {
-      sign: signWindowsUninstallerViaSignPath,
-      ...(isWinDevChannel ? {} : { publisherName: 'SignPath Foundation' })
+      publisherName: releaseSource.windowsPublisherName
     },
-    ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [
       ...commonExtraResources,
       ...windowsRuntimeResources,
@@ -855,10 +861,10 @@ module.exports = {
   npmRebuild: true,
   publish: {
     provider: 'github',
-    owner: 'stablyai',
-    repo: devChannelRepo ?? 'orca',
-    // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
-    releaseType: devChannelRepo ? 'prerelease' : 'draft'
+    owner: releaseOwner,
+    repo: releaseRepo,
+    // Keep fork releases draft until the manual workflow verifies every platform asset.
+    releaseType: devChannelName ? 'prerelease' : 'draft'
   }
 }
 
@@ -870,6 +876,22 @@ function stampPackagedCliVersion(resourcesDir, version) {
   }
   const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'))
   writeFileSync(packageJsonPath, `${JSON.stringify({ ...packageJson, version }, null, 2)}\n`)
+}
+
+// A fork build must not reuse an upstream installer cache after the transition.
+function stampUpdaterCacheDirName(resourcesDir) {
+  const appUpdatePath = join(resourcesDir, 'app-update.yml')
+  if (!existsSync(appUpdatePath)) {
+    return
+  }
+  const text = readFileSync(appUpdatePath, 'utf8')
+  const line = `updaterCacheDirName: ${releaseSource.updaterCacheDirName}`
+  const next = /^updaterCacheDirName:.*$/m.test(text)
+    ? text.replace(/^updaterCacheDirName:.*$/m, line)
+    : `${text.trimEnd()}\n${line}\n`
+  if (next !== text) {
+    writeFileSync(appUpdatePath, next)
+  }
 }
 
 function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {

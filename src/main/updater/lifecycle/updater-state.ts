@@ -10,6 +10,7 @@ import type {
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
 import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
+import { UNSIGNED_RELEASE } from '../../../shared/updater/release-source'
 
 export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
@@ -141,6 +142,10 @@ export abstract class UpdaterState {
   protected isPinnedBuildActive = false
   protected getReleaseChannelOverride: (() => ReleaseChannel | null) | null = null
   protected getTeamUpdatePolicy: (() => TeamUpdatePolicy | undefined) | null = null
+  /** Unsigned fork builds may check and link releases, but never install one in-app. */
+  protected manualUpdateRequired(): boolean {
+    return UNSIGNED_RELEASE && this.activeUpdateSource === 'release'
+  }
   protected teamUpdateApproval: TeamUpdateApproval | null = null
   protected teamPolicyCheckPending = false
   protected teamControlledPrerelease = false

@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/stablyai/orca"><img src="https://img.shields.io/github/stars/stablyai/orca?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub stars" /></a>
-  <a href="https://github.com/stablyai/orca/releases"><img src="docs/assets/readme-downloads.svg" alt="Total downloads across all releases" /></a>
+  <a href="https://github.com/sunxuele/orca/releases"><img src="docs/assets/readme-downloads.svg" alt="Total downloads across all releases" /></a>
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
   <a href="https://discord.gg/fzjDKHxv8Q"><img src="https://img.shields.io/badge/Discord-5865F2?logo=discord&logoColor=white" alt="Join the Orca Discord" /></a>
   <a href="https://x.com/orca_build"><img src="https://img.shields.io/badge/X-000000?logo=x&logoColor=white" alt="Follow Orca on X" /></a>
@@ -21,7 +21,7 @@
   Open source. Bring your own everything: your Claude Code or Codex, your local or remote machines, your tools. Ask from Slack or your phone. When it needs you, it's one tab away.
 </p>
 
-<h3 align="center"><a href="https://orca.dev/download"><ins>Download Orca</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Explore bots →</ins></a></h3>
+<h3 align="center"><a href="https://github.com/sunxuele/orca/releases"><ins>Download fork build</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Explore bots →</ins></a></h3>
 
 <p align="center">
   <img src="docs/assets/readme-hero.jpg" alt="Orca desktop app with a coordinator agent running worker agents in parallel workspaces, and the Orca mobile app in the corner" width="960" />
@@ -38,7 +38,37 @@
 | DSH 对话与 Bot | 在执行主机安装并配置 DSH 后，可在原生对话、团队和 Bot 中选用 DSH。模型与思考档位来自主机的 ACP 配置。Bot 启动或重开时会把常驻指令交给 DSH。                    |
 | ReFS CoW 复制  | 在支持块克隆的 Windows ReFS 卷上，新建工作树可选择「ReFS CoW 复制」。复制以当前 HEAD 为基准并带上工作区未提交的改动。                                          |
 
-上方的官方下载链接提供上游版本。要构建本仓库的 Windows 安装包，请在已配置 Node.js、pnpm 和 Visual Studio C++ 工具链的 Windows 环境中运行 `pnpm install --frozen-lockfile`，然后运行 `pnpm run build:win --publish never`。安装包默认输出到 `dist/`，更新源目前仍指向上游。
+本仓库的安装包与更新源只使用 [`sunxuele/orca`](https://github.com/sunxuele/orca)，不会回退到上游客户端。
+
+### 更新源与过渡安装
+
+- 更新源集中定义在根目录 `release-source.json`。当前只启用 **Stable** 渠道；RC、Hourly、Daily、Adhoc 未配置，不会出现在渠道切换中，也不会通过发布策略或预发布发现提供。
+- `app-update.yml`、运行时 feed、预发布/tag 回退、构建选择和发布 workflow 都从该文件读取仓库；发布 workflow 另有 `github.repository == 'sunxuele/orca'` 守卫。
+- `appId` 仍为 `com.stablyai.orca`，产品名仍为 `Orca`，安装目录和用户数据路径不变。过渡安装包可直接覆盖当前安装，保留 Bot、会话、设置和本地数据。
+- fork 使用独立的 updater 缓存目录 `orca-fork-updater`。旧客户端可能已在 `orca-updater` 缓存中下载过上游安装包；不要运行那个缓存文件，改用从 `sunxuele/orca` 下载的过渡安装包。
+- 当前构建未签名。应用内只检查并显示 fork 的发布页链接，**禁止应用内下载/安装**；从发布页手动下载 `.exe` 并运行。electron-updater 的内置 Authenticode 校验未被关闭，未签名包不会被应用内接受。
+
+### 手动发布 Windows x64
+
+1. 在 `package.json` 或构建输入中确定稳定版本 `X.Y.Z`，创建并推送 `vX.Y.Z` tag。
+2. 在 GitHub Actions 手动运行 **Fork Windows x64 Release**，输入同一个 `tag` 和 `version`。workflow 会校验 `tag == v<version>`、只从该 tag 构建，并在 `sunxuele/orca` 中创建 **draft** release。
+3. workflow 生成并核对 `orca-windows-setup.exe`、`orca-windows-setup.exe.blockmap`、`latest.yml`；若 draft 已存在同名资产则拒绝覆写。上传后重新下载并按 `latest.yml` 的 `sha512`/`size` 复核。
+4. 人工检查 draft 的安装包和哈希后再发布；workflow 不会自动发布。
+
+本地复核：
+
+```bash
+node config/scripts/release/fork/verify-fork-release-config.mjs
+node config/scripts/release/fork/verify-windows-release.mjs --dist dist --version X.Y.Z --require-app-update
+```
+
+### 签名与自动更新
+
+- `release-source.json` 目前为 `"signing": "unsigned"`。`windowsPublisherName` 预留给未来 fork 自己的代码签名证书；构建仍把该名称写进 `app-update.yml`，但未签名安装包只能在应用外手动安装。
+- 获得自有 Authenticode 证书后：证书 Subject/CN 要与 `release-source.json` 的 `windowsPublisherName` 一致；用该证书签名 Windows 安装包和可执行文件；把 `"signing"` 改为 `"signed"`。构建始终使用 electron-builder 的自有证书环境路径，绝不启用上游 SignPath 钩子；`verifyUpdateCodeSignature` 始终不由本 fork 关闭。
+- 不得借用上游 SignPath 身份，也不得把 `publisherName` 改成上游发布者来让未签名包通过校验。只有签名后的 fork 清单和安装包才进入正常自动更新路径。
+
+如需自建 Windows 安装包，请在已配置 Node.js、pnpm 和 Visual Studio C++ 工具链的 Windows 环境中运行 `pnpm install --frozen-lockfile`，然后运行 `pnpm run build:win --publish never`。安装包默认输出到 `dist/`。
 
 ## Features
 
@@ -291,23 +321,7 @@ Works with **any CLI agent** — if it runs in a terminal, it runs in Orca.
 
 ### Desktop — macOS, Windows, Linux
 
-- **[Download from orca.dev](https://orca.dev/download)**
-- Or grab a build directly: [macOS Apple Silicon](https://github.com/stablyai/orca/releases/latest/download/orca-macos-arm64.dmg) · [macOS Intel](https://github.com/stablyai/orca/releases/latest/download/orca-macos-x64.dmg) · [Windows (.exe)](https://github.com/stablyai/orca/releases/latest/download/orca-windows-setup.exe) · [Linux AppImage](https://github.com/stablyai/orca/releases/latest/download/orca-linux.AppImage) · [All builds](https://github.com/stablyai/orca/releases/latest)
-
-_Or via a package manager:_
-
-```bash
-# macOS (Homebrew)
-# Always use the full name; bare `orca` is an unrelated Plotly cask.
-brew install --cask stablyai/orca/orca
-# Upgrade an existing install
-brew upgrade --cask stablyai/orca/orca
-# Release candidates (conflicts with the stable cask; uninstall it first)
-brew install --cask stablyai/orca/orca@rc
-
-# Arch Linux (AUR) — or stably-orca-git to build from source
-yay -S stably-orca-bin
-```
+- **[Windows x64 build from this fork](https://github.com/sunxuele/orca/releases/latest)** — unsigned until the fork has its own certificate; install it manually as described above. This fork does not publish macOS or Linux builds.
 
 ### Mobile App — iOS, Android
 

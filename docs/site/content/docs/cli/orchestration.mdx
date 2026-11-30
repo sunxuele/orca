@@ -34,6 +34,17 @@ Every orchestration command prints a short view by default: the IDs and state th
 
 Completion authority comes from the active dispatch context. Worker completion messages should include both `taskId` and `dispatchId`.
 
+## Project team conversations
+
+A project chat whose team is configured coordinates work through `orca orchestration team`. The same command creates plans and schedules members; `inspect` lists the plans and completed conversations visible to that coordinator.
+
+- A new plan step starts a **fresh** conversation. Omitting `execution`, or sending the legacy `"auto"`, never picks an earlier conversation.
+- To continue an accepted step from an earlier completed plan of the same coordinator session, set `"execution":"reuse"`, `"reusePlanId"`, and `"reuseStepKey"`; `"reuseDispatchId"` optionally pins one attempt of that step. A bare `reuseDispatchId` in a new plan is rejected.
+- A later step in the same new plan can predeclare reuse of a reachable dependency with `"execution":"reuse"` and only `"reuseStepKey"` (omitted `"reusePlanId"` means this plan). Plan creation validates only that relation: self-reference, a non-dependency, and a different member are rejected. Once the dependency is accepted, the first real dispatch selects that dependency's latest accepted attempt, pins its dispatch, and continues the same session.
+- Review rework and rerun prefer that step's previous available conversation when `execution` is omitted or `"auto"`, and fall back to fresh only when it cannot be continued. `"fresh"` always starts a new conversation.
+- Within a plan, reusing another step requires it to be an accepted reachable dependency of the step being scheduled. A cross-plan source must be an accepted step of a completed plan owned by the same coordinator session. In both cases Orca checks the source plan and step, member, coordinator session, workspace, execution host, model, thinking effort, and dispatch status; you decide whether the conversation's context is useful, and Orca rejects a target that does not match those recorded facts.
+- Cross-plan continuation uses the same explicit source plan/step relation. Reuse across a different coordinator session is always rejected, so a new main Agent starts isolated.
+
 Task IDs printed in terminals, such as `task_...`, are clickable links. Clicking one asks the Orca runtime for the task's current dispatch and focuses the assigned terminal, including when the task lives in a remote or SSH runtime.
 
 ## Preferred supervised loop

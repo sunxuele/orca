@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
@@ -34,7 +35,9 @@ export function useNewWorkspaceAgentTeam(
   const [selection, setSelection] = useState<AgentTeamSelection>({ mode: 'inherit' })
   const effectiveSelection: AgentTeamSelection =
     !inheritAvailable && selection.mode === 'inherit' ? { mode: 'none' } : selection
-  const team = resolveAgentTeamForProject(useAppStore.getState(), repo, effectiveSelection)
+  const team = useAppStore(
+    useShallow((state) => resolveAgentTeamForProject(state, repo, effectiveSelection))
+  )
   const coordinatorSelection = team
     ? observation.selectionFor(team.coordinator.agent, 'chat')
     : null

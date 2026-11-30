@@ -96,7 +96,7 @@ export function requirePlanTeam(input: {
 }
 
 /** Freeze the selected team into the session before its first turn can submit a plan. */
-export function bindTeamSessionAtCreate(args: {
+export async function bindTeamSessionAtCreate(args: {
   runtime: Pick<OrcaRuntimeService, 'listRepos' | 'requireStore' | 'getOrchestrationDb'>
   sessionId: string
   location: AgentSessionExecutionLocation
@@ -105,7 +105,7 @@ export function bindTeamSessionAtCreate(args: {
   selection: AgentTeamSelection
   /** The client resolved this content from its own settings; the host validates and freezes it. */
   template?: AgentTeamTemplate
-}): TeamSessionBinding {
+}): Promise<TeamSessionBinding> {
   const store = args.runtime.requireStore()
   const workspaceId = args.location.workspaceId
   const repoId = getRepoIdFromWorktreeId(workspaceId)
@@ -137,7 +137,7 @@ export function bindTeamSessionAtCreate(args: {
 }
 
 /** A prepared create's team fields, so its call site stays independent of the binding shape. */
-export function bindTeamSessionForPreparedCreate(
+export async function bindTeamSessionForPreparedCreate(
   args: {
     runtime: Pick<OrcaRuntimeService, 'listRepos' | 'requireStore' | 'getOrchestrationDb'>
     envelope: { sessionId: string }
@@ -145,7 +145,7 @@ export function bindTeamSessionForPreparedCreate(
     agentTeamTemplate?: AgentTeamTemplate
   },
   resolved: { location: AgentSessionExecutionLocation; provider: string }
-): TeamSessionBinding | null {
+): Promise<TeamSessionBinding | null> {
   // No choice means an older client or an internal create; leave it unbound so its legacy
   // project team still authorizes plans exactly as before templates existed.
   if (!args.agentTeam) {

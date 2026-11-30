@@ -1,0 +1,12 @@
+{
+  "owner": "sunxuele",
+  "repo": "orca",
+  "repository": "sunxuele/orca",
+  "channels": {
+    "stable": "sunxuele/orca"
+  },
+  "updaterCacheDirName": "orca-fork-updater",
+  "windowsPublisherName": "sunxuele",
+  "signing": "unsigned",
+  "changelogEnabled": false
+}

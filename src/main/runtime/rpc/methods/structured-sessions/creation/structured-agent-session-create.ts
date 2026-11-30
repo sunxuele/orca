@@ -150,7 +150,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? { ...resolved.options, ...args.options }
       : { ...seededPermissionMode(resolved.options), ...args.options }
     : resolved.options
-  bindTeamSessionForPreparedCreate(args, resolved)
+  await bindTeamSessionForPreparedCreate(args, resolved)
   return {
     host,
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),

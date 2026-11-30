@@ -4,6 +4,7 @@ import {
   getReleaseRepoForChannel,
   getVersionChannel,
   hasInstallableArtifactForPlatform,
+  isReleaseChannelEnabled,
   normalizeTagToVersion,
   sortReleaseBuildsNewestFirst,
   type ReleaseBuild,
@@ -212,6 +213,9 @@ export async function listReleaseBuilds(
   channel: ReleaseChannel,
   platform: NodeJS.Platform = process.platform
 ): Promise<ReleaseBuild[]> {
+  if (!isReleaseChannelEnabled(channel)) {
+    throw new UpdaterCodedError('unknownReleaseChannel', { channel })
+  }
   const { builds } = await fetchReleaseBuildsPage(channel, platform, {
     perPage: MAX_LISTED_BUILDS,
     page: 1
@@ -248,6 +252,9 @@ export type ResolvedTargetBuild = {
 }
 
 export function resolveTargetBuild(channel: ReleaseChannel, tag: string): ResolvedTargetBuild {
+  if (!isReleaseChannelEnabled(channel)) {
+    throw new UpdaterCodedError('unknownReleaseChannel', { channel })
+  }
   const version = normalizeTagToVersion(tag)
   if (!isValidVersion(version)) {
     throw new UpdaterCodedError('invalidReleaseTag', { tag })

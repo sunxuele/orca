@@ -1,0 +1,182 @@
+name: Fork Windows x64 Release
+
+# Manual, unsigned fork release. Builds only from an existing tag, verifies the installer against
+# latest.yml, and uploads to a draft so a human publishes after the transition installer is checked.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build (must be v<version>, e.g. v1.4.215)
+        required: true
+        type: string
+      version:
+        description: Stable semver to package (must match tag without the leading v)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-windows-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  orcad-template:
+    if: github.repository == 'sunxuele/orca'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/qualified-orcad-template.yml
+    with:
+      ref: refs/tags/${{ inputs.tag }}
+      fast_runners: false
+
+  release-windows:
+    if: github.repository == 'sunxuele/orca'
+    needs: orcad-template
+    runs-on: windows-2022
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      TAG: ${{ inputs.tag }}
+      VERSION: ${{ inputs.version }}
+      ORCA_LOCAL_BUILD_VERSION: ${{ inputs.version }}
+      ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+    steps:
+      - name: Validate tag and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REPOSITORY" != 'sunxuele/orca' ]]; then
+            echo "::error::This workflow only publishes from sunxuele/orca."
+            exit 1
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION must be a stable semver without a prerelease: $VERSION"
+            exit 1
+          fi
+          if [[ "$TAG" != "v$VERSION" ]]; then
+            echo "::error::TAG ($TAG) must equal v + VERSION (v$VERSION)."
+            exit 1
+          fi
+
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+
+      - name: Confirm the tag exists in this repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "refs/tags/$TAG^{commit}" >/dev/null
+          echo "Building $(git rev-parse HEAD) from $TAG"
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - name: Install dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 20
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --cpu=x64
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Verify fork release configuration
+        shell: bash
+        run: node config/scripts/release/fork/verify-fork-release-config.mjs
+
+      - name: Build app
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm run build:release
+
+      - name: Download qualified orcad template
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: out/orcad-template
+
+      - name: Package unsigned Windows x64
+        shell: bash
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win nsis --x64 --publish never
+
+      - name: Verify installer, blockmap, manifest and app-update.yml
+        shell: bash
+        run: >-
+          node config/scripts/release/fork/verify-windows-release.mjs
+          --dist dist --version "$VERSION" --require-app-update
+
+      - name: Create or reuse a draft release and upload without overwriting
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          required=(orca-windows-setup.exe orca-windows-setup.exe.blockmap latest.yml)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
+            if [[ "$draft" != "true" ]]; then
+              echo "::error::Release $TAG is already published; refusing to change it."
+              exit 1
+            fi
+            assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            for asset in "${required[@]}"; do
+              if grep -qx "$asset" <<<"$assets"; then
+                echo "::error::Draft $TAG already has $asset; refusing to overwrite release assets."
+                exit 1
+              fi
+            done
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Orca $VERSION" \
+              --notes "Unsigned fork build. Verify the downloaded installer and publish this draft manually."
+          fi
+          gh release upload "$TAG" "${required[@]/#/dist/}" --repo "$GITHUB_REPOSITORY"
+
+      - name: Download the uploaded assets and verify their final hashes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .release-verify
+          mkdir -p .release-verify
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir .release-verify \
+            --pattern orca-windows-setup.exe \
+            --pattern orca-windows-setup.exe.blockmap \
+            --pattern latest.yml
+          node config/scripts/release/fork/verify-windows-release.mjs --dist .release-verify --version "$VERSION"
+          {
+            echo "## Fork Windows release"
+            echo ""
+            echo "- Tag: \`$TAG\`"
+            echo "- Version: \`$VERSION\`"
+            echo "- Status: draft; verify the installer, then publish it manually."
+            echo "- Assets: \`orca-windows-setup.exe\`, \`.blockmap\`, \`latest.yml\` hash-verified."
+          } >>"$GITHUB_STEP_SUMMARY"
