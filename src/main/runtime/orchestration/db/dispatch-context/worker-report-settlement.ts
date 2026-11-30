@@ -1,4 +1,5 @@
 import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
+import { teamPlanForTask } from '../../team/team-store'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { settleActiveDispatchesForTask } from './dispatch-completion'
@@ -29,6 +30,7 @@ type WorkerReportSettlementParams = {
   outcome: WorkerReportOutcome
   result: string
   observation?: WorkerReportObservation
+  structuredTeamReport?: true
 }
 
 const WORKER_REPORT_TRANSACTION_SAVEPOINT = 'worker_report_transaction'
@@ -76,6 +78,13 @@ export function settleWorkerReportInTransaction(
   this: OrchestrationDb,
   params: WorkerReportSettlementParams
 ): WorkerReportSettlement {
+  if (!params.structuredTeamReport && teamPlanForTask(this, params.taskId)) {
+    return {
+      action: 'rejected',
+      code: 'inactive_dispatch',
+      reason: 'Managed team workers must submit orchestration team report JSON.'
+    }
+  }
   const task = this.getTask(params.taskId)
   if (!task) {
     return { action: 'rejected', code: 'unknown_task', reason: `Unknown task ${params.taskId}.` }

@@ -5,6 +5,7 @@ import type { DiffComment } from '../file-review/diff-comment-types'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
 import type { OrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
 import type { ExternalConversationLink } from '../connectors/external-conversation-link'
+import type { WorktreeAgentTeamSetting } from '../repository/agent-team-template'
 import type {
   WorkspaceCreatorProvenance,
   WorkspaceLinkedItem,
@@ -34,6 +35,8 @@ export type FolderWorkspace = {
   /** User-authored sidebar ordering. Higher values render earlier in Manual sort. */
   manualOrder?: number
   workspaceStatus?: WorkspaceStatus
+  /** Saved conversation default; absent inherits the project team (none for a project group). */
+  agentTeam?: WorktreeAgentTeamSetting
   createdWithAgent?: TuiAgent
   pendingFirstAgentMessageRename?: boolean
   firstAgentMessageRenameError?: string | null

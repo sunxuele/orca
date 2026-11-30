@@ -7,6 +7,11 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
+import type { RepoAgentTeam } from '../../../../../shared/repository/repo-agent-team'
+import type {
+  AgentTeamSelection,
+  WorktreeAgentTeamSetting
+} from '../../../../../shared/repository/agent-team-template'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 
@@ -27,6 +32,9 @@ export type QuickCreationRequestInput = {
   setupDecision: SetupDecision
   sparseDirectories: string[] | null
   sparsePresetId: string | null
+  refsCowCopy?: boolean
+  agentTeam?: WorktreeAgentTeamSetting
+  agentTeamSelection?: AgentTeamSelection
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   linkedIssue: number | null
   linkedPR: number | null
@@ -61,6 +69,10 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
+  launchProjectTeam?: true
+  agentTeam?: RepoAgentTeam
+  agentTeamSelection?: AgentTeamSelection
+  agentTeamSetting?: WorktreeAgentTeamSetting
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
   launchChoice?: AgentLaunchChoice
@@ -96,6 +108,9 @@ export function buildQuickCreationRequest(
           }
         }
       : {}),
+    ...(input.selectedRepoIsGit && input.refsCowCopy ? { checkoutMode: 'refs-cow' as const } : {}),
+    ...(input.agentTeam ? { agentTeam: input.agentTeam } : {}),
+    ...(input.agentTeamSelection ? { agentTeamSelection: input.agentTeamSelection } : {}),
     ...(input.telemetrySource ? { telemetrySource: input.telemetrySource } : {}),
     ...(input.linkedIssue != null ? { linkedIssue: input.linkedIssue } : {}),
     ...(input.linkedPR != null ? { linkedPR: input.linkedPR } : {}),

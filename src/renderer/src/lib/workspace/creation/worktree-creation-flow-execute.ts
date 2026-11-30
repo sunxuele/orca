@@ -93,6 +93,8 @@ export async function executeWorktreeCreation(
         {
           ...setupCreateArgs(preparedRequest),
           ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
+          ...(preparedRequest.checkoutMode ? { checkoutMode: preparedRequest.checkoutMode } : {}),
+          ...(preparedRequest.agentTeam ? { agentTeam: preparedRequest.agentTeam } : {}),
           ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
           ...worktreeCreationAgentLaunchOptions(preparedRequest),
           executionHostId: creationHostId,

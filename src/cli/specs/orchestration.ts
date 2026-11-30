@@ -8,6 +8,16 @@ const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-requ
 
 export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['orchestration', 'team'],
+    summary: 'Submit a structured project team operation to the Orca scheduler',
+    usage: 'orca orchestration team --spec-file <file|-> [--from <handle>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'spec', 'spec-file', 'from'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'JSON operation is plan, inspect, report, review, rerun, finalize, or cancel. Mutations require a UUID requestId. Review, rerun, finalize and cancel require planId and expectedRevision. Orca starts configured members and gates dependencies on coordinator acceptance.'
+    ]
+  },
+  {
     path: ['orchestration', 'run-create'],
     summary: 'Create and bind a lightweight orchestration Run',
     usage:

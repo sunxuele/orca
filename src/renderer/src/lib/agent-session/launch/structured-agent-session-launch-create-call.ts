@@ -44,6 +44,7 @@ import type {
   AgentSessionMutationResult
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { applyStructuredLaunchTeamSupport } from './structured-agent-session-launch-team'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
 
@@ -154,6 +155,7 @@ export async function launchStructuredAgentSession(
   }
   await requireHostForkSupport(intent)
   const hostSeed = await requireHostCreateSupport(intent)
+  await applyStructuredLaunchTeamSupport(intent)
   if (intent.target.kind !== 'local') {
     onHostSeed?.(hostSeed)
   }

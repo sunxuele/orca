@@ -8,6 +8,7 @@ import { normalizeWorkspaceCreatorProvenance } from '../workspace/identity/works
 import { getWorkspaceAttachments } from '../workspace-attachments/workspace-attachments'
 import { isSmartTier } from '../sidebar-list/sorting/sort-stamps'
 import { normalizeOrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import { agentTeamSelectionSchema } from '../repository/agent-team-template'
 
 export function normalizeFolderWorkspaceName(
   name: string | null | undefined,
@@ -57,6 +58,7 @@ export function normalizeFolderWorkspaces(
     const linkedTaskSourceContext = normalizeStoredTaskSourceContext(raw.linkedTaskSourceContext)
     const creatorProvenance = normalizeWorkspaceCreatorProvenance(raw.creatorProvenance)
     const orcadRetained = normalizeOrcadRetainedMarker(raw.orcadRetained)
+    const agentTeam = agentTeamSelectionSchema.safeParse(raw.agentTeam)
     seen.add(raw.id)
     // Do not persist fetch-time executionHostId: it may name an unowned runtime authority and lacks a generation fence.
     // connectionId is the durable pin main projects from.
@@ -101,6 +103,9 @@ export function normalizeFolderWorkspaces(
         ? { workspaceStatus: raw.workspaceStatus }
         : {}),
       ...(isTuiAgent(raw.createdWithAgent) ? { createdWithAgent: raw.createdWithAgent } : {}),
+      ...(agentTeam.success && agentTeam.data.mode !== 'inherit'
+        ? { agentTeam: agentTeam.data }
+        : {}),
       ...(raw.pendingFirstAgentMessageRename === true
         ? { pendingFirstAgentMessageRename: true }
         : {}),

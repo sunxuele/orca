@@ -14,6 +14,13 @@ export const AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY =
   'agentSession.create.message.v1' as const
 
+// Create is strict: only a host that freezes the team selection for the new session accepts it.
+export const AGENT_SESSION_CREATE_TEAM_RUNTIME_CAPABILITY = 'agentSession.create.team.v1' as const
+
+// Create is strict: a client whose templates live outside the host's settings sends the chosen template's content.
+export const AGENT_SESSION_CREATE_TEAM_TEMPLATE_RUNTIME_CAPABILITY =
+  'agentSession.create.team-template.v1' as const
+
 // Send is strict: advertise options before sending model/effort choices for the new turn and chat record.
 export const AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY =
   'agent-session.send-options.v1' as const
@@ -50,6 +57,8 @@ export const AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_SEND_USAGE_LIMIT_CONTINUATION_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_TAB_ID_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CREATE_TEAM_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CREATE_TEAM_TEMPLATE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_OPTIONS_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,

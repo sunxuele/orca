@@ -6,6 +6,7 @@ import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { normalizeOpenInApplications } from '../../../../shared/editor/launch/open-in-applications'
+import { agentTeamTemplatesSchema } from '../../../../shared/repository/agent-team-template'
 
 import { normalizeTerminalShortcutPolicy } from '../../../../shared/keybindings/effective'
 import { normalizeAppIconId } from '../../../../shared/app-lifecycle/identity/app-icon'
@@ -84,6 +85,7 @@ export function normalizeLoadedGlobalSettings(
     ...parsed.settings?.voice,
     ...migrateDictationShortcutMode(parsed.settings)
   }
+  const storedTemplates = agentTeamTemplatesSchema.safeParse(parsed.settings?.agentTeamTemplates)
   const matchTerminalSidebarInputs = {
     pluginAppThemeLight: pluginOwnedSettings.pluginAppThemeLight,
     pluginAppThemeDark: pluginOwnedSettings.pluginAppThemeDark,
@@ -97,6 +99,7 @@ export function normalizeLoadedGlobalSettings(
       stripRetiredGlobalSettings(parsed.settings),
       defaults.settings
     ),
+    agentTeamTemplates: storedTemplates.success ? storedTemplates.data : [],
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(

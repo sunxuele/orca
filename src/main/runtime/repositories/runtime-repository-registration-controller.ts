@@ -53,7 +53,8 @@ export class RuntimeRepositoryRegistrationController {
     path: string,
     kind: 'git' | 'folder' = 'git',
     executionHostId?: ExecutionHostId | null,
-    displayName?: string
+    displayName?: string,
+    defaultAgentTeamTemplateId?: string | null
   ): Promise<Repo> {
     const store = this.requireStore()
     if (!isAbsolute(path)) {
@@ -127,6 +128,7 @@ export class RuntimeRepositoryRegistrationController {
       ...detected,
       addedAt: Date.now(),
       kind,
+      ...(defaultAgentTeamTemplateId ? { defaultAgentTeamTemplateId } : {}),
       ...(kind === 'git' ? { externalWorktreeVisibilityLegacy: false } : {})
     }
     store.addRepo(repo)
@@ -156,7 +158,8 @@ export class RuntimeRepositoryRegistrationController {
   async create(
     parentPath: string,
     name: string,
-    kind: 'git' | 'folder' = 'git'
+    kind: 'git' | 'folder' = 'git',
+    defaultAgentTeamTemplateId?: string | null
   ): Promise<
     { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: WslHostWindowsDriveRefusal })
   > {
@@ -254,6 +257,7 @@ export class RuntimeRepositoryRegistrationController {
       ...detected,
       addedAt: Date.now(),
       kind: repoKind,
+      ...(defaultAgentTeamTemplateId ? { defaultAgentTeamTemplateId } : {}),
       ...(repoKind === 'git' ? { externalWorktreeVisibilityLegacy: false } : {})
     }
     store.addRepo(repo)

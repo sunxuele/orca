@@ -1,9 +1,4 @@
 import type { ComposerModalData } from './composer-modal-data'
-import { toast } from 'sonner'
-import {
-  formatWorkspaceCreateError,
-  getWorkspaceCreateErrorToastMessage
-} from '@/lib/workspace/creation/workspace-create-error-format'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -27,10 +22,7 @@ import AgentSettingsDialog, {
 } from '@/components/agent/AgentSettingsDialog'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
-import {
-  composerLaunchWorkspace,
-  quickWorkspacePickerInputs
-} from '@/lib/workspace/creation/quick-workspace-agent-selection'
+import { composerLaunchWorkspace } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import {
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
@@ -39,13 +31,17 @@ import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
+import { useNewWorkspaceAgentTeam } from './use-new-workspace-agent-team'
+import { useNewWorkspaceCreateAction } from './use-new-workspace-create-action'
+import { NewWorkspaceAgentTeamSelect } from './NewWorkspaceAgentTeamSelect'
+import { useHostAgentTeamTemplates } from '@/lib/agent-team-host-support'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 // Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
 const HostedAddRepoDialog = lazyWithRetry(
@@ -129,6 +125,7 @@ function QuickTabBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
+  const projectGroups = useAppStore((s) => s.projectGroups)
   const {
     cardProps,
     composerRef,
@@ -217,6 +214,33 @@ function QuickTabBody({
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
   const createDisabled = formDisabled || !launchSelection.ready
+  const selectedProjectOption = cardProps.projectOptions.find(
+    (option) => option.id === cardProps.selectedProjectId
+  )
+  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
+  // A folder workspace belongs to its project group, not to the source repo picked for setup.
+  const folderProjectGroup = isFolderWorkspaceTarget
+    ? projectGroups.find((group) => group.id === selectedProjectOption.projectGroupId)
+    : undefined
+  const teamHostId = isFolderWorkspaceTarget
+    ? folderProjectGroup
+      ? getRepoExecutionHostId(folderProjectGroup)
+      : null
+    : cardProps.selectedRepoExecutionHostId
+  const {
+    templates,
+    selection: teamSelection,
+    team,
+    coordinatorSelection: teamCoordinatorSelection,
+    value: teamSelectionValue,
+    onChange: teamSelectionChanged,
+    setting: teamSelectionForSubmit
+  } = useNewWorkspaceAgentTeam(
+    isFolderWorkspaceTarget ? null : (cardProps.selectedRepo ?? null),
+    observation,
+    !isFolderWorkspaceTarget
+  )
+  const teamsSupported = useHostAgentTeamTemplates(teamHostId)
 
   const handleQuickAgentChange = useCallback(
     (
@@ -231,62 +255,24 @@ function QuickTabBody({
     [observation.contextKey]
   )
 
-  const handleCreate = useCallback(async (): Promise<void> => {
-    if (createDisabled) {
-      return
-    }
-    await submitQuick(quickAgent, {
-      // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
-      setupOnly: quickAgent === null,
-      launchChoice: launchSelection.choice,
-      onLegacyPreparationFailure: (error) => {
-        if (isSubmissionCancelled()) {
-          return
-        }
-        const snapshot = {
-          ...modalData,
-          prefilledName: cardProps.name,
-          initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
-          initialWorkspaceTarget:
-            cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
-              ? {
-                  projectId: cardProps.selectedProjectId,
-                  hostId: cardProps.selectedRepoExecutionHostId,
-                  projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-                }
-              : modalData.initialWorkspaceTarget,
-          linkedWorkItem: cardProps.linkedWorkItem,
-          recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
-        }
-        toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
-          action: {
-            label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
-            onClick: () => {
-              if (!isSubmissionCancelled() && useAppStore.getState().activeModal === 'none') {
-                useAppStore.getState().openModal('new-workspace-composer', snapshot)
-              }
-            }
-          }
-        })
-      },
-      ...quickWorkspacePickerInputs(
-        pickerDraft,
-        quickAgentPick.entry,
-        launchSelection.choice?.executionHostId
-      )
-    })
-  }, [
-    createDisabled,
-    quickAgent,
-    launchSelection.choice,
+  const handleCreate = useNewWorkspaceCreateAction({
     submitQuick,
-    pickerDraft,
+    quickAgent,
     quickAgentPick,
+    pickerDraft,
+    pickerEntry: quickAgentPick.entry,
+    launchChoice: launchSelection.choice,
+    launchExecutionHostId: launchSelection.choice?.executionHostId,
+    team,
+    teamSelection,
+    teamSelectionForSubmit,
+    teamCoordinatorSelection,
+    createDisabled,
+    formDisabled,
     isSubmissionCancelled,
     modalData,
     cardProps
-  ])
+  })
   const {
     addProjectOpen,
     addProjectMounted,
@@ -300,10 +286,6 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const selectedProjectOption = cardProps.projectOptions.find(
-    (option) => option.id === cardProps.selectedProjectId
-  )
-  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
@@ -393,6 +375,25 @@ function QuickTabBody({
           setAgentSettingsOpen(true)
         }}
         onCreate={() => void handleCreate()}
+        teamSelect={
+          templates.length === 0 || !teamsSupported ? undefined : (
+            <NewWorkspaceAgentTeamSelect
+              templates={templates}
+              value={teamSelectionValue}
+              inheritAvailable={!isFolderWorkspaceTarget}
+              onChange={teamSelectionChanged}
+              disabled={formDisabled}
+            />
+          )
+        }
+        teamCreate={
+          !team || !teamsSupported
+            ? undefined
+            : {
+                disabled: formDisabled || !teamCoordinatorSelection?.ready,
+                onSelect: () => void handleCreate(true)
+              }
+        }
         onAddProjectOverride={handleOpenAddProject}
         onAddProjectEntryRequest={handleOpenAddProjectEntryRequest}
         onNestedDialogOpenChange={handleNestedDialogOpenChange}

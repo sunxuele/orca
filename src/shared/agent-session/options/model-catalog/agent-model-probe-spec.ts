@@ -5,6 +5,7 @@ import {
 import { GROK_MODEL_LIST_ARGS, parseGrokModelList } from './grok-model-list-probe'
 import { OMP_MODEL_LIST_ARGS, parseOmpModelList } from './omp-model-list-probe'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
+import { parseDshModelList } from './dsh-model-list-probe'
 
 /** Exclude generation inputs so discovery-only agents stay outside the commit-message registry. */
 export type AgentModelProbeSpec = Omit<
@@ -14,6 +15,19 @@ export type AgentModelProbeSpec = Omit<
 
 /** Agents that support model discovery but are not commit-message agents. */
 const MODEL_DISCOVERY_ONLY_SPECS: Partial<Record<TuiAgent, AgentModelProbeSpec>> = {
+  dsh: {
+    id: 'dsh',
+    label: 'DeepSeek Harness',
+    binary: 'dsh-tui',
+    modelSource: 'dynamic',
+    modelDiscovery: {
+      binary: 'dsh-tui',
+      args: ['dsh', '--profile', 'dsh-tui', '--dump-config'],
+      parse: parseDshModelList
+    },
+    models: [],
+    defaultModelId: ''
+  },
   grok: {
     id: 'grok',
     label: 'Grok',

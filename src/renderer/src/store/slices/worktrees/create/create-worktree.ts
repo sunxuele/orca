@@ -97,6 +97,7 @@ export function createCreateWorktree(
       linkedAzureDevOpsPR,
       linkedGiteaPR,
       compareBaseRef,
+      ...(options?.agentTeam ? { agentTeam: options.agentTeam } : {}),
       options
     }
     try {

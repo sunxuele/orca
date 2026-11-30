@@ -132,6 +132,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
       ...(request.pendingFirstAgentMessageRename === true && effectiveCreatedWithAgent
         ? { pendingFirstAgentMessageRename: true }
         : {}),
+      ...(request.agentTeam ? { agentTeam: request.agentTeam } : {}),
       ...(request.automationProvenance
         ? { automationProvenance: request.automationProvenance }
         : {}),

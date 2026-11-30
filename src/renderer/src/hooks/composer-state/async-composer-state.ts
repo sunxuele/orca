@@ -123,6 +123,8 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
 
   const [sparseEnabled, setSparseEnabled] = useState(false)
 
+  const [refsCowCopyEnabled, setRefsCowCopyEnabled] = useState(false)
+
   const [sparseDirectories, setSparseDirectories] = useState('')
 
   const [sparseSelectedPresetId, setSparseSelectedPresetId] = useState<string | null>(null)
@@ -254,6 +256,8 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     clearSetupChoiceReveal,
     sparseEnabled,
     setSparseEnabled,
+    refsCowCopyEnabled,
+    setRefsCowCopyEnabled,
     sparseDirectories,
     setSparseDirectories,
     sparseSelectedPresetId,

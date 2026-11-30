@@ -7,6 +7,7 @@ import {
 } from '../setup/workspace-setup-composer-copy'
 import { toast } from 'sonner'
 import SparseCheckoutPresetSelect from '@/components/sparse/SparseCheckoutPresetSelect'
+import { SwitchIndicator } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
 import { TEXT_CONTROL_PASTE_DIRECT_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
 import {
@@ -54,6 +55,8 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'sparseSelectedPresetId'
   | 'onSparseSelectPreset'
   | 'canUseSparseCheckout'
+  | 'refsCowCopyEnabled'
+  | 'onRefsCowCopyChange'
 > & {
   sparseEditing?: boolean
   onSparseEditingChange: (editing: boolean) => void
@@ -98,7 +101,9 @@ export function NewWorkspaceComposerAdvancedSection({
   sparsePresets,
   sparseSelectedPresetId,
   onSparseSelectPreset,
-  canUseSparseCheckout
+  canUseSparseCheckout,
+  refsCowCopyEnabled = false,
+  onRefsCowCopyChange
 }: NewWorkspaceComposerAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
   const handleNotePaste = React.useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -257,7 +262,7 @@ export function NewWorkspaceComposerAdvancedSection({
                 presets={sparsePresets}
                 selectedPresetId={sparseSelectedPresetId}
                 onSelectPreset={onSparseSelectPreset}
-                disabled={!canUseSparseCheckout}
+                disabled={!canUseSparseCheckout || refsCowCopyEnabled}
               />
               {!canUseSparseCheckout ? (
                 <p className="text-[11px] text-muted-foreground">
@@ -267,6 +272,30 @@ export function NewWorkspaceComposerAdvancedSection({
                   )}
                 </p>
               ) : null}
+            </div>
+          ) : null}
+
+          {sparseControlsEnabled && onRefsCowCopyChange ? (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={refsCowCopyEnabled}
+                disabled={!canUseSparseCheckout || Boolean(sparseSelectedPresetId)}
+                onClick={() => onRefsCowCopyChange(!refsCowCopyEnabled)}
+                className="group flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <SwitchIndicator checked={refsCowCopyEnabled} />
+                <span className="font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                  {t('auto.components.NewWorkspaceComposerCard.refsCowCopy', 'ReFS CoW copy')}
+                </span>
+              </button>
+              <p className="text-[11px] text-muted-foreground">
+                {t(
+                  'auto.components.NewWorkspaceComposerCard.refsCowCopyHint',
+                  'Block-clones the project folder on its ReFS volume, starting from its current HEAD and including uncommitted changes. The selected base branch is ignored.'
+                )}
+              </p>
             </div>
           ) : null}
         </div>

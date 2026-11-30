@@ -74,6 +74,7 @@ export function buildManagedWorktreeCreateArgs(
       ? { localBaseRefSuggestionDismissed: params.localBaseRefSuggestionDismissed }
       : {}),
     sparseCheckout: params.sparseCheckout,
+    ...(params.checkoutMode ? { checkoutMode: params.checkoutMode } : {}),
     pushTarget: params.pushTarget,
     runHooks: params.runHooks === true,
     activate: params.activate === true,
@@ -96,6 +97,9 @@ export function buildManagedWorktreeCreateArgs(
     setupDecision: params.setupDecision,
     ...pickApprovedSetupHashes(params),
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
+    ...(params.agentTeam && params.agentTeam.mode !== 'inherit'
+      ? { agentTeam: params.agentTeam }
+      : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
     ...provenance,
     // Only user-visible creates offer offline fallback; automation retains the network error.

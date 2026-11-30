@@ -9,6 +9,7 @@ import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
 import { CrossStoreParentRefSchema } from './cross-store-parent-params'
+import { agentTeamSelectionSchema } from '../../repository/agent-team-template'
 import {
   OptionalBoolean,
   OptionalFiniteNumber,
@@ -77,6 +78,7 @@ export const WorktreeCreate = z
         presetId: OptionalString
       })
       .optional(),
+    checkoutMode: z.enum(['git', 'refs-cow']).optional(),
     pushTarget: z
       .object({
         remoteName: z.string(),
@@ -117,6 +119,7 @@ export const WorktreeCreate = z
       })
       .optional(),
     setupOnly: z.boolean().optional(),
+    agentTeam: agentTeamSelectionSchema.optional(),
     setupDecision: z
       .unknown()
       .transform((v) =>

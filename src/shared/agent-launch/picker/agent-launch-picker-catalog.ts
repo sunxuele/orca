@@ -161,6 +161,9 @@ export function agentPickerModels(
   entry: ModelMenuEntry,
   surface: AgentPickerSurface = entry.defaultSurface ?? 'terminal'
 ): AgentPickerModel[] {
+  if (entry.agent === 'dsh' && surface === 'terminal') {
+    return []
+  }
   if (!agentPickerUsesComposerModelMenu(entry, surface)) {
     if (entry.catalog.origin !== 'unknown') {
       return withLegacyModels(entry.agent, entry.catalog.models)

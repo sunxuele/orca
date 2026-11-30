@@ -48,7 +48,24 @@ export function catalogModelsFromModelDiscovery(
             effortLevelIds: model.thinkingLevels?.map(({ id }) => id) ?? [],
             supportsFastMode: model.supportsFastMode
           })
-        : []
+        : agent === 'dsh'
+          ? [
+              {
+                id: 'effort',
+                label: 'Reasoning effort',
+                category: 'thought_level',
+                kind: {
+                  type: 'select',
+                  choices: (model.thinkingLevels ?? []).map(({ id, label }) => ({
+                    value: id,
+                    label
+                  })),
+                  defaultValue: model.defaultThinkingLevel ?? 'max'
+                },
+                apply: {}
+              }
+            ]
+          : []
   }))
 }
 

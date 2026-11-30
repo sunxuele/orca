@@ -14,6 +14,7 @@ import { prepareQuickComposerStartup } from './quick-startup-plan'
 import { buildQuickCreationRequest, type QuickSubmitOptions } from './quick-creation-request'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 import { resolveAgentSessionLaunchRoute } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { projectAgentTeamPrompt } from '@/lib/project-agent-team'
 
 export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
   const {
@@ -43,6 +44,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
     selectedWorkspaceTarget,
     settings,
     sparseEnabled,
+    refsCowCopyEnabled,
     taskSourceContext,
     telemetrySource
   } = input
@@ -57,6 +59,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       options?: QuickSubmitOptions,
       handoff?: ComposerCreateHandoff
     ): Promise<void> => {
+      const agentTeam = options?.agentTeam
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
@@ -92,8 +95,18 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
 
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
 
-      const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
+      const workItemPrompt = resolveQuickCreateLinkedWorkItemPrompt(
+        promptLinkedWorkItem,
+        trimmedNote
+      )
+      const quickPrompt = agentTeam
+        ? projectAgentTeamPrompt(
+            agentTeam,
+            repoId,
+            workItemPrompt.draftPrompt ?? workItemPrompt.prompt
+          )
+        : workItemPrompt.prompt
+      const quickDraftPrompt = agentTeam ? null : workItemPrompt.draftPrompt
 
       const startupPolicySettlement = await settleComposerSubmit(
         persistSetupAgentStartupPolicy(),
@@ -152,6 +165,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         agent,
         linkedWorkItem: submitLinkedWorkItem,
         note: trimmedNote,
+        ...(agentTeam ? { projectTeamPrompt: quickPrompt } : {}),
         repoId,
         executionHostId: selectedRepoExecutionHostId,
         settings,
@@ -190,6 +204,10 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         setupDecision: effectiveSetupDecision,
         sparseDirectories: selectedRepoIsGit && sparseEnabled ? normalizedSparseDirectories : null,
         sparsePresetId: effectivePresetId,
+        ...(options?.agentTeamSetting ? { agentTeam: options.agentTeamSetting } : {}),
+        // The initial chat is either the explicit team launch or an explicit no-team conversation.
+        agentTeamSelection: options?.agentTeamSelection ?? { mode: 'none' as const },
+        refsCowCopy: selectedRepoIsGit && refsCowCopyEnabled,
         telemetrySource,
         linkedIssue: submitLinkedIssueNumber,
         linkedPR: submitLinkedPR,
@@ -293,6 +311,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       selectedWorkspaceTarget,
       settings,
       sparseEnabled,
+      refsCowCopyEnabled,
       taskSourceContext,
       telemetrySource
     ]

@@ -34,6 +34,8 @@ export type AcpSessionModelDiscovery = {
   inPrivateFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
+  /** Its session reports only the running model's efforts, so discovery switches models to learn each. */
+  probesModelEfforts?: true
   /** Removes a listing session, after its process exits, from an agent that can't delete sessions
    *  over ACP; `cwd` is the private folder it ran in, so only that session matches. */
   discardSession?(session: AcpListingSession): Promise<void>

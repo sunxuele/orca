@@ -42,6 +42,7 @@ export function useCreateRepo(
   const { onWindowsDriveRefusal } = options
   const [createName, setCreateName] = useState('')
   const [createParent, setCreateParent] = useState('')
+  const [defaultAgentTeamTemplateId, setDefaultAgentTeamTemplateId] = useState<string | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
   const mountedRef = useMountedRef()
@@ -56,6 +57,7 @@ export function useCreateRepo(
     createGenRef.current++
     setCreateName('')
     setCreateParent('')
+    setDefaultAgentTeamTemplateId(null)
     setCreateError(null)
     setIsCreating(false)
   }, [])
@@ -109,7 +111,8 @@ export function useCreateRepo(
               {
                 parentPath,
                 name,
-                kind: createKind
+                kind: createKind,
+                ...(defaultAgentTeamTemplateId ? { defaultAgentTeamTemplateId } : {})
               },
               // Creating a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
               { timeoutMs: 60_000, wake: true }
@@ -117,7 +120,8 @@ export function useCreateRepo(
           : await window.api.repos.create({
               parentPath,
               name,
-              kind: createKind
+              kind: createKind,
+              ...(defaultAgentTeamTemplateId ? { defaultAgentTeamTemplateId } : {})
             })
       if (!isCurrent()) {
         return
@@ -207,6 +211,7 @@ export function useCreateRepo(
   }, [
     createName,
     createParent,
+    defaultAgentTeamTemplateId,
     fetchWorktrees,
     mountedRef,
     closeModal,
@@ -219,10 +224,12 @@ export function useCreateRepo(
   return {
     createName,
     createParent,
+    defaultAgentTeamTemplateId,
     createError,
     isCreating,
     setCreateName,
     setCreateParent,
+    setDefaultAgentTeamTemplateId,
     setCreateError,
     resetCreateState,
     handlePickParent,

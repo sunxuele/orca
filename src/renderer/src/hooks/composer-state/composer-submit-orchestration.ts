@@ -121,6 +121,7 @@ export function useComposerSubmitOrchestration(
     selectedWorkspaceTarget: target.runtimeTargetSelection.selectedWorkspaceTarget,
     settings: target.composerTargetStore.settings,
     sparseEnabled: target.asyncComposerState.sparseEnabled,
+    refsCowCopyEnabled: target.asyncComposerState.refsCowCopyEnabled,
     taskSourceContext: target.sourceContextState.taskSourceContext,
     telemetrySource: target.composerTargetStore.telemetrySource
   })

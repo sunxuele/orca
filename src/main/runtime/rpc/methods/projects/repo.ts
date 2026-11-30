@@ -93,7 +93,13 @@ export const REPO_METHODS = [
     params: RepoPath,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
-        await context.runtime.addRepo(params.path, params.kind, undefined, params.displayName),
+        await context.runtime.addRepo(
+          params.path,
+          params.kind,
+          undefined,
+          params.displayName,
+          params.defaultAgentTeamTemplateId
+        ),
         context
       )
     })
@@ -113,7 +119,12 @@ export const REPO_METHODS = [
     params: RepoCreate,
     handler: async (params, context) =>
       projectRepoResultVisibilityForClient(
-        await context.runtime.createRepo(params.parentPath, params.name, params.kind),
+        await context.runtime.createRepo(
+          params.parentPath,
+          params.name,
+          params.kind,
+          params.defaultAgentTeamTemplateId
+        ),
         context
       )
   }),

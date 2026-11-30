@@ -184,6 +184,7 @@ export function createAcpModelCatalogProbe(
                   ...spec.args({ fullAccess: false, pluginDirs: [], model }),
                   ...(folderArgs && folder ? folderArgs(folder.path) : [])
                 ]
+                const probesEfforts = spec.dialect.effortChangesModel || listing.probesModelEfforts
                 return await runAgentModelCatalogSession<
                   AcpModelCatalogSessionConnection,
                   Awaited<ReturnType<typeof readSessionModels>>
@@ -204,7 +205,7 @@ export function createAcpModelCatalogProbe(
                       operation,
                       options?.selectedModels,
                       model,
-                      spec.dialect.effortChangesModel ? ready : undefined,
+                      probesEfforts ? ready : undefined,
                       (result) =>
                         publish?.(
                           {

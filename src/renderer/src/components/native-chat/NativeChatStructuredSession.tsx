@@ -1,4 +1,5 @@
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
+import { ProjectAgentTeamProgressSlot } from './ProjectAgentTeamProgress'
 import {
   NativeChatCrewContext,
   useNativeChatCrewSource
@@ -11,7 +12,7 @@ import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatComposer } from './composer/NativeChatComposer'
-import { NativeChatEmptyState } from './host-access/NativeChatEmptyState'
+import { StructuredChatReadError } from './host-access/StructuredChatReadError'
 import { NativeChatEmptyPane } from './host-access/NativeChatEmptyPane'
 import { NativeChatLoadingCue } from './host-access/NativeChatLoadingCue'
 import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
@@ -275,11 +276,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   {viewState.kind === 'loading' || (viewState.kind === 'error' && !readFailure) ? (
                     historyPhase !== 'unread' && <NativeChatLoadingCue />
                   ) : viewState.kind === 'error' ? (
-                    <NativeChatEmptyState
-                      kind="error"
-                      retrying={!readFailure?.final}
-                      {...(readFailure?.named ? { headline: readFailure.text } : {})}
-                    />
+                    <StructuredChatReadError failure={readFailure} />
                   ) : viewState.kind === 'empty' ? (
                     <NativeChatEmptyPane
                       slot={install.slot}
@@ -340,7 +337,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 shown={!readFailure?.final}
                 keepFloatingTerminalTriggerClear={props.isVisible}
               >
-                {subagents.dock}
+                <ProjectAgentTeamProgressSlot {...{ props, transport, dock: subagents.dock }} />
                 {subagents.pairedAsks}
                 {prompt ? null : (
                   <NativeChatStructuredComposerTabStrips

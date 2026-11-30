@@ -754,6 +754,7 @@ import {
 } from './orchestration/orchestration-worker-release-schemas-params'
 import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
+import { TeamCallParams, TeamRerunParams } from './orchestration/team-params'
 import {
   PairedServerAllowParams,
   PairedServerAllowancesParams,
@@ -2014,6 +2015,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.sessionWorkers': SessionWorkersParams,
   'orchestration.taskCreate': TaskCreateParams,
   'orchestration.taskList': TaskListParams,
+  'orchestration.team': TeamCallParams,
+  'orchestration.teamRerun': TeamRerunParams,
   'orchestration.workerAbandon': WorkerDispatchParams,
   'orchestration.workerApprovalsSubscribe': WorkerApprovalsSubscribeParams,
   'orchestration.workerApprovalsUnsubscribe': WorkerApprovalsUnsubscribeParams,

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import { resolveAgentTeam, savedAgentTeamSelection } from '@/lib/project-agent-team'
 import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
@@ -8,6 +10,8 @@ import {
 import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
 import { buildBotNewChatSearchOptions } from '../../bots/bot-new-chat-search-options'
 import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
+import { EMPTY_AGENT_TEAM_TEMPLATES } from '../../../../../shared/repository/agent-team-template'
+import { useWorktreeAgentTeamTemplates } from '@/lib/agent-team-host-support'
 import { botNewChatAgents } from '../../../../../shared/bots/bot-agent-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -32,12 +36,59 @@ export function TabBarAgentPickerEntry({
   /** In a bot's home its chats take the agents' place: typing an agent's name finds its side chat. */
   botHome?: { bot: Bot; agentMenu: NewTabAgentMenuModel } | null
 }): React.JSX.Element {
+  const t = useTranslate()
   const entries = useAgentPickerInventoryEntries(inventory)
-  const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
-  const launchOptions = useMemo(
-    () => buildAgentPickerLaunchOptions(entries, commandOverrides),
-    [entries, commandOverrides]
+  const supportsTemplates = useWorktreeAgentTeamTemplates(props.worktreeId)
+  const templates =
+    useAppStore((state) => state.settings?.agentTeamTemplates) ?? EMPTY_AGENT_TEAM_TEMPLATES
+  const defaultTeam = useAppStore(useShallow((state) => resolveAgentTeam(state, props.worktreeId)))
+  const defaultSelection = useAppStore(
+    useShallow((state) => savedAgentTeamSelection(state, props.worktreeId))
   )
+  const teamLabel = t('project.agentTeam.title', 'Agent team')
+  const commandOverrides = useAppStore((state) => state.settings?.agentCmdOverrides)
+  const launchOptions = useMemo(() => {
+    const options = buildAgentPickerLaunchOptions(entries, commandOverrides)
+    if (!supportsTemplates) {
+      return options
+    }
+    if (defaultTeam) {
+      options.push({
+        agent: defaultTeam.coordinator.agent,
+        id: 'project-agent-team',
+        label: teamLabel,
+        aliases: [teamLabel.toLowerCase(), 'agent team', 'team', '团队'],
+        projectTeam: defaultSelection,
+        row: { agent: defaultTeam.coordinator.agent, kind: 'chat' }
+      })
+    }
+    for (const template of templates) {
+      const label = `${teamLabel}: ${template.name}`
+      options.push({
+        agent: template.team.coordinator.agent,
+        id: `project-agent-team:${template.id}`,
+        label,
+        aliases: [
+          teamLabel.toLowerCase(),
+          'agent team',
+          'team',
+          '团队',
+          template.name.toLowerCase()
+        ],
+        projectTeam: { mode: 'template', templateId: template.id },
+        row: { agent: template.team.coordinator.agent, kind: 'chat' }
+      })
+    }
+    return options
+  }, [
+    entries,
+    commandOverrides,
+    defaultTeam,
+    defaultSelection,
+    templates,
+    teamLabel,
+    supportsTemplates
+  ])
   if (botHome) {
     return <BotChatPickerEntry {...props} {...botHome} overrides={commandOverrides} />
   }

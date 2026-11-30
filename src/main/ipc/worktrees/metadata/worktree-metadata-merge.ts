@@ -86,6 +86,7 @@ export function mergeWorktree(
     ...(meta?.smartTier !== undefined ? { smartTier: meta.smartTier, smartAt: meta.smartAt } : {}),
     ...(meta?.lastTerminalUseAt !== undefined ? { lastTerminalUseAt: meta.lastTerminalUseAt } : {}),
     ...(meta?.createdAt !== undefined ? { createdAt: meta.createdAt } : {}),
+    ...(meta?.agentTeam !== undefined ? { agentTeam: meta.agentTeam } : {}),
     ...(meta?.createdWithAgent !== undefined ? { createdWithAgent: meta.createdWithAgent } : {}),
     ...(meta?.automationProvenance !== undefined
       ? { automationProvenance: meta.automationProvenance }

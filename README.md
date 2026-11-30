@@ -27,6 +27,19 @@
   <img src="docs/assets/readme-hero.jpg" alt="Orca desktop app with a coordinator agent running worker agents in parallel workspaces, and the Orca mobile app in the corner" width="960" />
 </p>
 
+## 二开版改动
+
+本仓库基于 [Orca](https://github.com/stablyai/orca)，增加了项目团队编排、DeepSeek Harness（DSH）原生对话与 Bot 支持，以及 Windows ReFS 工作区复制。
+
+| 功能           | 使用方式                                                                                                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent 团队模板 | 在设置的「编排」中创建团队模板，配置主 Agent、执行 Agent、职责、模型和思考强度。在项目设置中指定默认模板，新建工作树或对话时可以继承、切换或选择「不用团队」。 |
+| 团队任务执行   | 主 Agent 通过 `orca orchestration team --spec-file <UTF-8 JSON 文件> --json` 创建计划并派发任务。支持依赖、报告审阅、重跑和取消，可在对话里查看步骤进度。      |
+| DSH 对话与 Bot | 在执行主机安装并配置 DSH 后，可在原生对话、团队和 Bot 中选用 DSH。模型与思考档位来自主机的 ACP 配置。Bot 启动或重开时会把常驻指令交给 DSH。                    |
+| ReFS CoW 复制  | 在支持块克隆的 Windows ReFS 卷上，新建工作树可选择「ReFS CoW 复制」。复制以当前 HEAD 为基准并带上工作区未提交的改动。                                          |
+
+上方的官方下载链接提供上游版本。要构建本仓库的 Windows 安装包，请在已配置 Node.js、pnpm 和 Visual Studio C++ 工具链的 Windows 环境中运行 `pnpm install --frozen-lockfile`，然后运行 `pnpm run build:win --publish never`。安装包默认输出到 `dist/`，更新源目前仍指向上游。
+
 ## Features
 
 <table>

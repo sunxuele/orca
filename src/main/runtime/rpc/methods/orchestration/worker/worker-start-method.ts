@@ -1,4 +1,5 @@
 import { stopHelperAfterStart } from './worker-stop'
+import { assertTeamWorkerStart } from '../../../../orchestration/team/team-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
 import type { RpcContext } from '../../../core'
@@ -70,6 +71,7 @@ export async function startWorker(
   ctx: WorkerStartContext,
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
+  assertTeamWorkerStart(ctx, startParams.task)
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
   if (startParams.origin !== undefined && startParams.on) {
     throw new OrchestrationError(
@@ -100,7 +102,7 @@ export async function startWorker(
     params.forQuestion === undefined ? openQuestionReminder(db, coordinator) : undefined
   const withLink = <T>(started: T): T =>
     withOpenQuestion(reminder, withQuestionLink(questionLink, started))
-  const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
+  const { mode, chatLineage } = decideStartMode(ctx, db, params, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
@@ -137,7 +139,7 @@ export async function startWorker(
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
-  void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
+  void noteTerminalFallbackOnItem(runtime, note, receipt)
   const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
   const started = withTerminalUsage(runtime, withLink(withRun(next)))
   return checked && started && typeof started === 'object'
@@ -307,8 +309,4 @@ export async function prepareWorkerStart(
     existingTask,
     withRun
   }
-}
-
-function warnItemNote(error: unknown): void {
-  console.warn('[orchestration] item fallback note failed', error)
 }

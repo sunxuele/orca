@@ -116,4 +116,6 @@ export type ComposerCardActionProps = {
   selectedRepoPath: string | null
   onSparseSelectPreset: ComposerModel['handleSparseSelectPreset']
   sparseControlsEnabled?: boolean
+  refsCowCopyEnabled: boolean
+  onRefsCowCopyChange: (enabled: boolean) => void
 }

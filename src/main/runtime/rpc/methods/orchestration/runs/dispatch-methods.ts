@@ -1,4 +1,5 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { assertTeamTaskAuthority } from '../../../../orchestration/team/team-authority'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
@@ -36,11 +37,10 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       targets: { task: 'task', to: 'party', run: 'run' },
       rule: dispatchAccess
     },
-    handler: async (
-      params,
-      { orchestrationCaller, runtime, revalidateLegacyCoordinator, orchestrationMutation },
-      { task }
-    ) => {
+    handler: async (params, context, { task }) => {
+      assertTeamTaskAuthority(context, params.task)
+      const { orchestrationCaller, runtime, revalidateLegacyCoordinator, orchestrationMutation } =
+        context
       const db = runtime.getOrchestrationDb()
       const assigneeParty = params.to ? resolveDispatchAssigneeParty(params.to, db) : undefined
       const assignee = assigneeParty?.address

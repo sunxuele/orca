@@ -110,6 +110,8 @@ export class RepoUpdatePersistenceOperations {
         | 'defaultJiraProject'
         | 'forkSyncMode'
         | 'agentWorkspaceTrust'
+        | 'agentTeam'
+        | 'defaultAgentTeamTemplateId'
         | 'externalWorktreeVisibilityPromptDismissedAt'
         | 'externalWorktreeInboxBaselinePaths'
         | 'importedExternalWorktreePaths'
@@ -202,6 +204,13 @@ export class RepoUpdatePersistenceOperations {
     if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
       delete repo.browserProfileId
       delete sanitizedUpdates.browserProfileId
+    }
+    if (sanitizedUpdates.agentTeam === null) {
+      delete repo.agentTeam
+      delete sanitizedUpdates.agentTeam
+    }
+    if (sanitizedUpdates.defaultAgentTeamTemplateId === undefined) {
+      delete sanitizedUpdates.defaultAgentTeamTemplateId
     }
     if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
       delete repo.ghAccount

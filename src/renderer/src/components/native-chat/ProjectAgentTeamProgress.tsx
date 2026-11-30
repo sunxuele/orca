@@ -1,0 +1,276 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
+import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  ORCHESTRATION_SESSION_WORKERS_METHOD,
+  type OrchestrationSessionWorkersResult,
+  type OrchestrationSessionTask
+} from '../../../../shared/orchestration-session-workers'
+
+export function ProjectAgentTeamProgressSlot({
+  props: { sessionId, target, isVisible },
+  transport,
+  dock
+}: {
+  props: { sessionId: string; target: RuntimeClientTarget; isVisible: boolean }
+  transport: NativeChatStructuredComposerTransport
+  dock: ReactNode
+}) {
+  const [team, setTeam] = useState<RepoAgentTeam | null>(null)
+  useEffect(() => {
+    if (!isVisible || !isOrcaSessionId(sessionId)) {
+      return
+    }
+    let active = true
+    void callRuntimeRpc<OrchestrationSessionWorkersResult>(
+      target,
+      ORCHESTRATION_SESSION_WORKERS_METHOD,
+      { session: sessionId },
+      { suppressFeatureInteraction: true, background: true }
+    )
+      .then((result) => {
+        if (active) {
+          setTeam(result.team ?? null)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [isVisible, sessionId, target])
+  return (
+    <>
+      {team && (
+        <ProjectAgentTeamProgress
+          key={sessionId}
+          {...{ sessionId, target, team }}
+          visible={isVisible}
+          send={
+            transport.sendBlockedReason || transport.sendOut
+              ? null
+              : (text) => transport.send(text, [])
+          }
+        />
+      )}
+      {dock}
+    </>
+  )
+}
+
+function taskDependencies(task: OrchestrationSessionTask): string[] {
+  try {
+    const deps: unknown = JSON.parse(task.deps)
+    return Array.isArray(deps) ? deps.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function ProjectAgentTeamProgress({
+  sessionId,
+  team,
+  target,
+  visible,
+  send
+}: {
+  sessionId: string
+  team: RepoAgentTeam
+  target: RuntimeClientTarget
+  visible: boolean
+  send: ((text: string) => boolean | 'queued' | Promise<boolean>) | null
+}) {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const [progress, setProgress] = useState<OrchestrationSessionWorkersResult>({ workers: [] })
+  const [unavailable, setUnavailable] = useState(false)
+  const [rerunning, setRerunning] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const { tasks = [], workers } = progress
+  useEffect(() => {
+    if (!open || !visible || !isOrcaSessionId(sessionId)) {
+      return
+    }
+    let active = true
+    let reading = false
+    const read = async () => {
+      if (reading) {
+        return
+      }
+      reading = true
+      try {
+        const result = await callRuntimeRpc<OrchestrationSessionWorkersResult>(
+          target,
+          ORCHESTRATION_SESSION_WORKERS_METHOD,
+          { session: sessionId, includeTasks: true },
+          { suppressFeatureInteraction: true, background: true }
+        )
+        if (active) {
+          setProgress(result)
+          setUnavailable(result.tasks === undefined)
+        }
+      } catch {
+        if (active) {
+          setUnavailable(true)
+        }
+      } finally {
+        reading = false
+      }
+    }
+    void read()
+    const timer = setInterval(() => void read(), 2500)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [open, visible, sessionId, target])
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const title = (id: string) => byId.get(id)?.task_title ?? byId.get(id)?.display_name ?? id
+  async function rerun(taskId: string) {
+    const managed = byId.get(taskId)?.team
+    if ((!send && !managed) || rerunning) {
+      return
+    }
+    setRerunning(taskId)
+    setFailed(false)
+    try {
+      if (managed) {
+        await callRuntimeRpc(target, 'orchestration.teamRerun', {
+          session: sessionId,
+          body: {
+            operation: 'rerun',
+            requestId: createBrowserUuid(),
+            planId: managed.planId,
+            expectedRevision: managed.revision,
+            stepKey: managed.stepKey
+          }
+        })
+        return
+      }
+      setFailed(
+        !(await send!(
+          `Rerun the completed Orca task ${taskId} as a new tracked task. Use the original task spec and role, preserve the prior result, and report the new outcome here.`
+        ))
+      )
+    } catch {
+      setFailed(true)
+    } finally {
+      setRerunning(null)
+    }
+  }
+  return (
+    <details
+      className="rounded-md border bg-background p-2 text-sm"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-medium">
+        {t('project.agentTeam.progress', 'Team progress')}
+      </summary>
+      <div className="mt-2 max-h-60 space-y-2 overflow-y-auto scrollbar-sleek">
+        <ul className="space-y-1 text-xs">
+          <li>
+            <span className="font-medium">
+              {t('project.agentTeam.coordinator', 'Coordinator')} ·{' '}
+              {getAgentLabel(team.coordinator.agent)}
+            </span>{' '}
+            — {team.coordinator.responsibility}
+          </li>
+          {team.workers.map((member, index) => (
+            <li key={member.id}>
+              <span className="font-medium">
+                {t('project.agentTeam.worker', 'Worker {{number}}', { number: index + 1 })} ·{' '}
+                {getAgentLabel(member.agent)}
+              </span>{' '}
+              — {member.responsibility}
+            </li>
+          ))}
+        </ul>
+        {tasks.length === 0 && (
+          <p className="text-xs text-muted-foreground">
+            {unavailable
+              ? t('project.agentTeam.tasksUnavailable', 'Task plan is not available yet.')
+              : t('project.agentTeam.noTasks', 'No planned tasks yet.')}
+          </p>
+        )}
+        {tasks.map((task) => {
+          const executions = workers.filter((worker) => worker.taskId === task.id)
+          const dependencies = taskDependencies(task)
+          return (
+            <section key={task.id} className="space-y-1 rounded-md border p-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-medium">{title(task.id)}</span>
+                <span className="text-xs text-muted-foreground">{task.status}</span>
+              </div>
+              {dependencies.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t('project.agentTeam.dependencies', 'Depends on {{tasks}}', {
+                    tasks: dependencies.map(title).join(', ')
+                  })}
+                </p>
+              )}
+              {task.parent_id && (
+                <p className="text-xs text-muted-foreground">
+                  {t('project.agentTeam.parent', 'Parent step {{task}}', {
+                    task: title(task.parent_id)
+                  })}
+                </p>
+              )}
+              {task.team?.error && <p className="text-xs text-destructive">{task.team.error}</p>}
+              <details className="text-xs">
+                <summary className="cursor-pointer">
+                  {t('project.agentTeam.taskDetails', 'Task details')}
+                </summary>
+                <p className="whitespace-pre-wrap break-words">{task.spec}</p>
+                {task.result && (
+                  <p className="mt-2 whitespace-pre-wrap break-words">{task.result}</p>
+                )}
+              </details>
+              {executions.map((worker) => (
+                <div
+                  key={worker.dispatchId}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span className="text-xs text-muted-foreground">
+                    {worker.agent ?? worker.title} · {worker.state}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => openOrchestrationWorker(worker, target)}
+                  >
+                    {worker.state === 'completed' &&
+                    (worker.chatSessionId || worker.liveness === 'live')
+                      ? t('project.agentTeam.continue', 'Continue conversation')
+                      : t('project.agentTeam.openWorker', 'Open worker')}
+                  </Button>
+                </div>
+              ))}
+              {['completed', 'accepted', 'failed', 'awaitingReview'].includes(task.status) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={(!send && !task.team) || rerunning !== null}
+                  onClick={() => void rerun(task.id)}
+                >
+                  {t('project.agentTeam.rerun', 'Rerun step')}
+                </Button>
+              )}
+            </section>
+          )
+        })}
+        {failed && (
+          <p role="alert" className="text-xs text-destructive">
+            {t('project.agentTeam.rerunFailed', 'The rerun request could not be sent.')}
+          </p>
+        )}
+      </div>
+    </details>
+  )
+}

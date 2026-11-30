@@ -48,6 +48,8 @@ export function restorePersistedStructuredLaunchState(
       ...(record.firstMessage ? { firstMessage: record.firstMessage } : {}),
       ...(record.optionsMode ? { optionsMode: record.optionsMode } : {}),
       ...(record.options ? { options: record.options } : {}),
+      ...(record.agentTeam ? { agentTeam: record.agentTeam } : {}),
+      ...(record.agentTeamTemplate ? { agentTeamTemplate: record.agentTeamTemplate } : {}),
       ...(record.explicitLaunchOptions
         ? { explicitLaunchOptions: record.explicitLaunchOptions }
         : {}),

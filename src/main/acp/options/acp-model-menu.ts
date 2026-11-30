@@ -7,6 +7,17 @@ import type { SessionConfigOption, SessionModelState } from '../generated/acp-pr
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
+/** The running model's effort menu, which some agents omit from their model select. */
+export function acpSessionEfforts(effortOption: SelectOption | null): AgentSessionOptionChoice[] {
+  return effortOption
+    ? acpSelectChoices(effortOption).map((choice) => ({
+        value: choice.value,
+        label: choice.name,
+        ...(choice.description ? { description: choice.description } : {})
+      }))
+    : []
+}
+
 /** Native choices never establish an unobserved model's capability or configured default. */
 export function acpModelMenuModels(input: {
   dialect: Pick<AcpDialect, 'modelEfforts' | 'familyEfforts'>
@@ -16,13 +27,7 @@ export function acpModelMenuModels(input: {
   currentModel: string | undefined
 }): AgentSessionModelOption[] {
   const { dialect, modelOption, effortOption, state, currentModel } = input
-  const sessionEfforts: AgentSessionOptionChoice[] = effortOption
-    ? acpSelectChoices(effortOption).map((choice) => ({
-        value: choice.value,
-        label: choice.name,
-        ...(choice.description ? { description: choice.description } : {})
-      }))
-    : []
+  const sessionEfforts = acpSessionEfforts(effortOption)
   return acpListedModels(modelOption, state).map((model) => {
     const info = state?.availableModels.find((entry) => entry.modelId === model.id)
     // The running model's live menu outranks variants advertised for its family.

@@ -11,6 +11,12 @@ import type {
   StructuredAgentSessionResumeSource
 } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
+import {
+  agentTeamSelectionSchema,
+  agentTeamTemplateSchema,
+  type AgentTeamSelection,
+  type AgentTeamTemplate
+} from '../../../../../shared/repository/agent-team-template'
 
 export type StructuredAgentLaunchPersistedLifecycle = 'pending' | 'visibility-unknown' | 'failed'
 
@@ -63,6 +69,10 @@ export type StructuredAgentLaunchPersistedRecord = {
   explicitLaunchOptions?: Readonly<Record<string, string>>
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  /** A retry after reload must resend the same frozen team choice. */
+  agentTeam?: AgentTeamSelection
+  /** The frozen template content, so a retry does not depend on later edits or another host's settings. */
+  agentTeamTemplate?: AgentTeamTemplate
   createMessageSupport?: boolean
   /** A paired server's reported seed, which this machine cannot re-derive after a reload. */
   seedOptions?: Readonly<Record<string, string>>
@@ -74,8 +84,9 @@ export function structuredAgentLaunchRecordFor(
   intent: StructuredAgentSessionLaunchIntent,
   lifecycle: StructuredAgentLaunchPersistedLifecycle
 ): StructuredAgentLaunchPersistedRecord {
-  const { envelope, resumeFrom, forkFrom, tabId, firstMessage, optionsMode, options } =
+  const { envelope, resumeFrom, forkFrom, tabId, firstMessage, optionsMode, options, agentTeam } =
     intent.params
+  const agentTeamTemplate = intent.params.agentTeamTemplate
   // A local launch re-reads this machine's settings on reload; only a paired server's seed is kept.
   const pairedSeed = intent.target.kind === 'local' ? undefined : intent.seedOptions
   return {
@@ -93,6 +104,8 @@ export function structuredAgentLaunchRecordFor(
     ...(firstMessage ? { firstMessage } : {}),
     ...(optionsMode ? { optionsMode } : {}),
     ...(options ? { options } : {}),
+    ...(agentTeam ? { agentTeam } : {}),
+    ...(agentTeamTemplate ? { agentTeamTemplate } : {}),
     ...(intent.explicitLaunchOptions
       ? { explicitLaunchOptions: intent.explicitLaunchOptions }
       : {}),
@@ -138,6 +151,14 @@ export function validRecord(value: unknown): value is Omit<
   const firstMessage = 'firstMessage' in value ? value.firstMessage : undefined
   const optionsMode = 'optionsMode' in value ? value.optionsMode : undefined
   const options = 'options' in value ? value.options : undefined
+  const agentTeamValue = 'agentTeam' in value ? value.agentTeam : undefined
+  const agentTeam =
+    agentTeamValue === undefined ? undefined : agentTeamSelectionSchema.safeParse(agentTeamValue)
+  const agentTeamTemplateValue = 'agentTeamTemplate' in value ? value.agentTeamTemplate : undefined
+  const agentTeamTemplate =
+    agentTeamTemplateValue === undefined
+      ? undefined
+      : agentTeamTemplateSchema.safeParse(agentTeamTemplateValue)
   const createMessageSupport =
     'createMessageSupport' in value ? value.createMessageSupport : undefined
   return (
@@ -155,6 +176,9 @@ export function validRecord(value: unknown): value is Omit<
     (firstMessage === undefined || validFirstMessage(firstMessage)) &&
     (optionsMode === undefined || optionsMode === 'replace-model-selection') &&
     (options === undefined || isAgentSessionOptions(options)) &&
+    (agentTeam === undefined || agentTeam.success) &&
+    (agentTeamTemplate === undefined || agentTeamTemplate.success) &&
+    (agentTeamTemplate === undefined || agentTeam !== undefined) &&
     (!('explicitLaunchOptions' in value) ||
       value.explicitLaunchOptions === undefined ||
       isAgentSessionOptions(value.explicitLaunchOptions)) &&

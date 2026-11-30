@@ -110,10 +110,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   const {
     createName,
     createParent,
+    defaultAgentTeamTemplateId,
     createError,
     isCreating,
     setCreateName,
     setCreateParent,
+    setDefaultAgentTeamTemplateId,
     setCreateError,
     resetCreateState,
     handlePickParent,
@@ -331,6 +333,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         createParent={createParent}
         createError={createError}
         isCreating={isCreating}
+        defaultAgentTeamTemplateId={defaultAgentTeamTemplateId}
         hostSelector={<AddRepoHostSelectorSlot hostSelection={hostSelection} />}
         windowsDriveNotice={startStepNotice}
         actionsDisabled={!hostSelection.selectedHostId}
@@ -396,6 +399,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
           setCreateParent(value)
           setCreateError(null)
         }}
+        onDefaultAgentTeamTemplateIdChange={setDefaultAgentTeamTemplateId}
         onPickCreateParent={() => {
           void handlePickParent().then((dir) => {
             if (dir) {

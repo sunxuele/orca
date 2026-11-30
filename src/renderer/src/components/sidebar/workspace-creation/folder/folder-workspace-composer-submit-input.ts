@@ -6,6 +6,11 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type {
+  AgentTeamSelection,
+  WorktreeAgentTeamSetting
+} from '../../../../../../shared/repository/agent-team-template'
+import type { RepoAgentTeam } from '../../../../../../shared/repository/repo-agent-team'
 
 import type {
   FolderWorkspaceCreateInput,
@@ -31,6 +36,12 @@ export type SubmitFolderWorkspaceCreateParams = {
   launchInputs?: AgentLaunchInputViews
   sessionOptions?: Record<string, string>
   chatSessionOptions?: Readonly<Record<string, string>>
+  /** The initial conversation's structured team choice; absent freezes an explicit no-team session. */
+  agentTeamSelection?: AgentTeamSelection
+  /** This folder workspace's saved default for later conversations. */
+  agentTeamSetting?: WorktreeAgentTeamSetting
+  /** Resolved coordinator team for the initial conversation. */
+  agentTeam?: RepoAgentTeam
   autoRenameBranchFromWork: boolean | undefined
   settings?: AgentStartupSettings
   agentCmdOverrides: Record<string, string> | undefined

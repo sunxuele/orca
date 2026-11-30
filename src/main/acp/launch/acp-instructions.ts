@@ -206,6 +206,17 @@ export const deliverQwenCodeInstructions = givenEachStart(async ({ text, cwd }) 
   return {}
 })
 
+// DSH assembles its system prompt from process config; a per-chat --patch overlay adds Orca's
+// standing instructions as the persona suffix, leaving the folder's AGENTS.md/CLAUDE.md in place.
+export const deliverDshInstructions = givenEachStart(async ({ text, folder }) => {
+  const patch = `- id: system-prompt\n  config:\n    personaSuffix: ${JSON.stringify(text)}\n`
+  const dir = await folder('orca-instructions.patch.yml', patch)
+  return {
+    args: ['--patch', join(dir, 'orca-instructions.patch.yml')],
+    release: () => rm(dir, { recursive: true, force: true })
+  }
+})
+
 // Cline rebuilds its system prompt from the folder's rules at every start, reopens included
 // (checked live on 3.0.75); `.cline/rules` sits beside the user's own `.clinerules`.
 export const deliverClineInstructions = givenEachStart(async ({ text, cwd }) => {

@@ -94,6 +94,14 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword(
         'auto.components.settings.orchestration.search.f5d39af41e',
         'child agents'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.orchestration.search.agentTeamTemplates',
+        'team templates'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.orchestration.search.agentTeamTemplate',
+        'agent team'
       )
     ]
   },

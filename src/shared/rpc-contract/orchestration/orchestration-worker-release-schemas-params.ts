@@ -27,4 +27,7 @@ export const WorkerListParams = z.object({
 })
 
 /** A native chat's own Orca session id: the workers it started. */
-export const SessionWorkersParams = z.object({ session: requiredString('Missing --session') })
+export const SessionWorkersParams = z.object({
+  session: requiredString('Missing --session'),
+  includeTasks: z.boolean().optional()
+})

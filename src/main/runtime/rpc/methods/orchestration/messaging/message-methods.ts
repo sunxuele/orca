@@ -1,4 +1,9 @@
 import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
+import {
+  assertTeamStartAuthority,
+  assertTeamRunAuthority,
+  assertTeamTaskAuthority
+} from '../../../../orchestration/team/team-authority'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
@@ -55,7 +60,10 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       targets: { run: 'run', parent: 'task', deps: 'task' },
       rule: taskCreateAccess
     },
-    handler: (params, { orchestrationCaller, runtime }, { run, deps }) => {
+    handler: (params, ctx, { run, deps }) => {
+      assertTeamStartAuthority(ctx)
+      assertTeamRunAuthority(ctx, run.id)
+      const { orchestrationCaller, runtime } = ctx
       const db = runtime.getOrchestrationDb()
       // A handle-less session creates root Tasks: Task lineage is recorded by terminal only.
       const creatorHandle = params.callerTerminalHandle
@@ -133,8 +141,9 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       targets: { id: 'task', run: 'run' },
       rule: taskUpdateAccess
     },
-    handler: (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+    handler: (params, ctx) => {
+      assertTeamTaskAuthority(ctx, params.id)
+      const db = ctx.runtime.getOrchestrationDb()
       const task = db.updateTaskStatus(params.id, params.status, params.result)
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)

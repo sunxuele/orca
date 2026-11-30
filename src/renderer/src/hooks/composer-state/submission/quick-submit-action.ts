@@ -11,6 +11,11 @@ import {
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
+import {
+  projectCoordinatorLaunchOptions,
+  resolveAgentTeamForProject,
+  worktreeAgentTeamSetting
+} from '@/lib/project-agent-team'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 
 import type { ComposerModel } from '../composer-model'
@@ -79,8 +84,21 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
 
   const submitQuick = useCallback(
     async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
+      const teamSelection = options?.agentTeamSelection ?? { mode: 'inherit' as const }
       if (isProjectGroupTarget) {
-        await submitFolderTarget(requestedAgent, options)
+        // A project group has no project team, so only an explicit template can start one.
+        const folderTeam = options?.launchProjectTeam
+          ? resolveAgentTeamForProject(useAppStore.getState(), null, teamSelection)
+          : null
+        if (options?.launchProjectTeam && !folderTeam) {
+          return
+        }
+        await submitFolderTarget(requestedAgent, {
+          ...options,
+          ...(folderTeam
+            ? { agentTeam: folderTeam, launchInputs: projectCoordinatorLaunchOptions(folderTeam) }
+            : {})
+        })
         return
       }
 
@@ -95,6 +113,24 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       if (!repoId || !selectedRepo) {
         showProjectRequiredError()
         return
+      }
+      const agentTeam = options?.launchProjectTeam
+        ? resolveAgentTeamForProject(useAppStore.getState(), selectedRepo, teamSelection)
+        : null
+      if (options?.launchProjectTeam && !agentTeam) {
+        return
+      }
+      const agentTeamSetting = options?.agentTeamSetting ?? worktreeAgentTeamSetting(teamSelection)
+      const launchAgent = agentTeam?.coordinator.agent ?? requestedAgent
+      const launchOptions = {
+        ...options,
+        ...(agentTeam
+          ? {
+              agentTeam,
+              launchInputs: projectCoordinatorLaunchOptions(agentTeam)
+            }
+          : {}),
+        ...(agentTeamSetting ? { agentTeamSetting } : {})
       }
 
       if (
@@ -157,7 +193,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
           ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
           setupDecision: setupDecision ?? 'inherit',
-          agent: requestedAgent,
+          agent: launchAgent,
           pendingFirstAgentMessageRename: false,
           note: '',
           startupPlan: null,
@@ -186,11 +222,11 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         }
         await executeQuickCreation(
           smartGitHubSettlement.value,
-          requestedAgent,
+          launchAgent,
           workspaceNameSeed,
           workspaceRunContext,
           repoId,
-          options,
+          launchOptions,
           handoff
         )
       } catch (error) {

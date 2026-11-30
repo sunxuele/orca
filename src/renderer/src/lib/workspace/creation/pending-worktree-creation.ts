@@ -16,6 +16,10 @@ import type {
   SetupDecision,
   WorktreeCheckoutProgress
 } from '../../../../../shared/worktree/create-types'
+import type {
+  AgentTeamSelection,
+  WorktreeAgentTeamSetting
+} from '../../../../../shared/repository/agent-team-template'
 import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
 
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
@@ -87,6 +91,11 @@ export type WorktreeCreationRequest = {
     }
   }
   sparseCheckout?: CreateSparseCheckoutRequest
+  checkoutMode?: CreateWorktreeArgs['checkoutMode']
+  /** Saved conversation default for the created worktree; absent inherits the project team. */
+  agentTeam?: WorktreeAgentTeamSetting
+  /** The first conversation's own structured choice, frozen by the creating host. */
+  agentTeamSelection?: AgentTeamSelection
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number
   linkedPR?: number

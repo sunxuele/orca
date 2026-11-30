@@ -17,6 +17,8 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { RepoAgentTeam } from '../../../../../../shared/repository/repo-agent-team'
+import { projectAgentTeamPrompt } from '../../../../../../shared/orchestration/agent-team-prompt'
 
 /** OS of the host that owns a folder group; its agents are quoted for that host's shell. */
 export function getFolderWorkspaceAgentLaunchFact(
@@ -42,6 +44,81 @@ export function resolveFolderWorkspaceLaunchDraft(
 ): string | null {
   const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, note)
   return (draftPrompt ?? prompt.trim()) || null
+}
+
+/** A team launch submits its roster prompt; ordinary folder creation keeps the linked-item draft. */
+export function resolveFolderWorkspaceLaunchPrompt(args: {
+  agentTeam?: RepoAgentTeam
+  projectGroupId: string
+  linkedWorkItem: LinkedWorkItemSummary | null
+  note: string
+  quickAgent: TuiAgent | null
+}): { prompt: string; draftPrompt: string | null } {
+  if (!args.agentTeam) {
+    return {
+      prompt: args.note,
+      draftPrompt:
+        args.quickAgent && args.linkedWorkItem
+          ? resolveFolderWorkspaceLaunchDraft(args.linkedWorkItem, args.note)
+          : null
+    }
+  }
+  const workItem = resolveQuickCreateLinkedWorkItemPrompt(args.linkedWorkItem, args.note)
+  return {
+    prompt: projectAgentTeamPrompt(
+      args.agentTeam,
+      args.projectGroupId,
+      workItem.draftPrompt ?? args.note
+    ),
+    draftPrompt: null
+  }
+}
+
+export function buildFolderWorkspaceSubmitStartupPlan(args: {
+  agent: TuiAgent | null
+  launchPrompt: string
+  linkedWorkItem: LinkedWorkItemSummary | null
+  settings?: AgentStartupSettings
+  agentCmdOverrides: Record<string, string> | undefined
+  agentArgs?: string | null
+  sessionOptions?: Readonly<Record<string, SessionOptionValue>>
+  agentEnv?: Record<string, string>
+  platform: NodeJS.Platform | null
+  shell?: AgentStartupShell
+  isRemote: boolean
+}): AgentStartupPlan | null {
+  const { agent, platform, linkedWorkItem } = args
+  if (!agent || !platform) {
+    return null
+  }
+  return linkedWorkItem
+    ? buildFolderWorkspaceLinkedStartupPlan({
+        agent,
+        settings: args.settings,
+        linkedWorkItem,
+        note: args.launchPrompt,
+        agentCmdOverrides: args.agentCmdOverrides,
+        agentArgs: args.agentArgs,
+        sessionOptions: args.sessionOptions,
+        agentEnv: args.agentEnv,
+        platform,
+        shell: args.shell,
+        isRemote: args.isRemote
+      })
+    : buildAgentStartupPlan({
+        ...resolveAgentStartupPlanInputs({
+          agent,
+          settings: args.settings ?? { agentCmdOverrides: args.agentCmdOverrides },
+          agentArgs: args.settings ? args.agentArgs : (args.agentArgs ?? null),
+          sessionOptions: args.sessionOptions,
+          platform,
+          shell: args.shell,
+          isRemote: args.isRemote
+        }),
+        ...(args.agentEnv ? { agentEnv: args.agentEnv } : {}),
+        prompt: args.launchPrompt,
+        allowEmptyPromptLaunch: true
+      })
 }
 
 export function buildFolderWorkspaceLinkedStartupPlan(args: {

@@ -53,9 +53,20 @@ export function registerRepoCreationHandlers(
     'repos:add',
     async (
       _event,
-      args: { path: string; kind?: 'git' | 'folder'; displayName?: string }
+      args: {
+        path: string
+        kind?: 'git' | 'folder'
+        displayName?: string
+        defaultAgentTeamTemplateId?: string | null
+      }
     ): Promise<{ repo: Repo } | { error: string }> => {
-      const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName)
+      const result = await addLocalRepoFromPath(
+        store,
+        args.path,
+        args.kind,
+        args.displayName,
+        args.defaultAgentTeamTemplateId
+      )
       if ('error' in result) {
         return result
       }
@@ -75,7 +86,12 @@ export function registerRepoCreationHandlers(
     'repos:create',
     async (
       _event,
-      args: { parentPath: string; name: string; kind: 'git' | 'folder' }
+      args: {
+        parentPath: string
+        name: string
+        kind: 'git' | 'folder'
+        defaultAgentTeamTemplateId?: string | null
+      }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
       const parentPath = args.parentPath?.trim() ?? ''
@@ -230,6 +246,9 @@ export function registerRepoCreationHandlers(
         ...detected,
         addedAt: Date.now(),
         kind: repoKind,
+        ...(args.defaultAgentTeamTemplateId
+          ? { defaultAgentTeamTemplateId: args.defaultAgentTeamTemplateId }
+          : {}),
         ...(repoKind === 'git'
           ? {
               externalWorktreeVisibilityLegacy: false,

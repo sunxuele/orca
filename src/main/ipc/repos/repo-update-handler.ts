@@ -75,6 +75,8 @@ export function registerRepoUpdateHandler(mainWindow: BrowserWindow, store: Stor
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
+          agentTeam?: Repo['agentTeam']
+          defaultAgentTeamTemplateId?: Repo['defaultAgentTeamTemplateId']
         }
       }
     ): Promise<Repo | null> => {

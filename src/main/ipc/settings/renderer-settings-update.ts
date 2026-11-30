@@ -3,6 +3,7 @@ import {
   NEW_TAB_MENU_LAYOUT_SETTING,
   normalizeNewTabMenuLayout
 } from '../../../shared/new-tab-menu/new-tab-menu-layout'
+import { agentTeamTemplatesSchema } from '../../../shared/repository/agent-team-template'
 
 type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
   terminalScrollbackBytes?: unknown
@@ -36,6 +37,14 @@ export function sanitizeRendererSettingsUpdate(
   for (const key of Object.values(NEW_TAB_MENU_LAYOUT_SETTING)) {
     if (key in sanitizedArgs) {
       sanitizedArgs[key] = normalizeNewTabMenuLayout(sanitizedArgs[key])
+    }
+  }
+  if ('agentTeamTemplates' in sanitizedArgs) {
+    const parsed = agentTeamTemplatesSchema.safeParse(sanitizedArgs.agentTeamTemplates)
+    if (parsed.success) {
+      sanitizedArgs.agentTeamTemplates = parsed.data
+    } else {
+      delete sanitizedArgs.agentTeamTemplates
     }
   }
   return sanitizedArgs

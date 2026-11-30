@@ -1,4 +1,5 @@
 import { sessionWorkerBackgroundWait } from './session-worker-background-wait'
+import { readSessionTasks } from './session-worker-task-progress'
 import { sessionWorkerState } from './session-worker-state'
 import type {
   FleetDurableWorker,
@@ -43,6 +44,7 @@ import {
   type TerminalPresenceReads
 } from './session-worker-terminal-presence'
 import type { AgentStatusIpcPayload } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { readTeamSessionBinding } from '../../../../orchestration/team/team-store'
 
 export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
   defineOrchestrationMethod({
@@ -52,6 +54,8 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     params: SessionWorkersParams,
     handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
       workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
+      ...(params.includeTasks ? { tasks: readSessionTasks(runtime, params.session) } : {}),
+      team: readTeamSessionBinding(runtime.getOrchestrationDb(), params.session)?.team ?? null,
       workerNotices: true
     })
   })

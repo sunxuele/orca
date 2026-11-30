@@ -120,6 +120,8 @@ export type NewWorkspaceComposerCardProps = {
   projectError: string | null
   creating: boolean
   onCreate: () => void
+  teamCreate?: { disabled: boolean; onSelect: () => void }
+  teamSelect?: React.ReactNode
   note: string
   onNoteChange: (value: string) => void
   setupConfig: SetupConfig | null
@@ -143,6 +145,8 @@ export type NewWorkspaceComposerCardProps = {
   sparseSelectedPresetId: string | null
   onSparseSelectPreset: (preset: SparsePreset | null) => void
   sparseControlsEnabled?: boolean
+  refsCowCopyEnabled?: boolean
+  onRefsCowCopyChange?: (enabled: boolean) => void
   onAddProjectOverride?: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void
   onNestedDialogOpenChange?: (open: boolean) => void

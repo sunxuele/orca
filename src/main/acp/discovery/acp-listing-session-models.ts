@@ -108,7 +108,7 @@ export async function readSessionModels(
         )
       }
       progress()
-    } else if (spec.dialect.effortChangesModel) {
+    } else if (spec.dialect.effortChangesModel || listing.probesModelEfforts) {
       progress()
       const indices = new Map(models.map((model, index) => [model.id, index]))
       const remaining = new Set(selectedModels ?? models.map((model) => model.id))
@@ -157,6 +157,10 @@ export async function readSessionModels(
             const learned = observed.models.find((row) => row.id === id)
             if (learned) {
               models[index] = learned
+            } else {
+              // DSH drops the running model from its model select but still lists its efforts.
+              const { effortsKnown: _unknown, ...row } = models[index]
+              models[index] = { ...row, efforts: options.readRunningEfforts() }
             }
             conclusive = true
             break

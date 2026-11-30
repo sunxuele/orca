@@ -17,13 +17,15 @@ import { RepoSelector, RepoShow } from '../github/github-repo-target-params'
 export const RepoPath = z.object({
   path: requiredString('Missing repo path'),
   kind: z.enum(['git', 'folder']).optional(),
-  displayName: OptionalString
+  displayName: OptionalString,
+  defaultAgentTeamTemplateId: z.uuid().nullable().optional()
 })
 
 export const RepoCreate = z.object({
   parentPath: requiredString('Missing parent path'),
   name: requiredString('Missing repo name'),
-  kind: z.enum(['git', 'folder']).optional()
+  kind: z.enum(['git', 'folder']).optional(),
+  defaultAgentTeamTemplateId: z.uuid().nullable().optional()
 })
 
 export const RepoClone = z.object({

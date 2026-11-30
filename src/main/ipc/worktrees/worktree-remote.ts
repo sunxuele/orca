@@ -31,6 +31,10 @@ import type {
 import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
+import {
+  addRefsCowWorktree,
+  assertRefsCowCreateCompatible
+} from '../../git/worktrees/creation/worktree-refs-cow-copy'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult
@@ -1570,6 +1574,19 @@ async function performLocalWorktreeCreate(
   try {
     addResult =
       (await timing.time('git_worktree_add', async () => {
+        if (args.checkoutMode === 'refs-cow') {
+          assertRefsCowCreateCompatible({
+            sparse: sparseDirectories.length > 0,
+            existingBranch: checkoutExistingBranch || args.branchIntent === 'open-existing-v2'
+          })
+          // The copy is the project's live state, so the prepared-checkout pool cannot serve it.
+          return addRefsCowWorktree({
+            repoPath: repo.path,
+            worktreePath,
+            branch: branchName,
+            wslDistro: localWorktreeGitOptions.wslDistro
+          })
+        }
         // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.
         if (
           sparseDirectories.length === 0 &&

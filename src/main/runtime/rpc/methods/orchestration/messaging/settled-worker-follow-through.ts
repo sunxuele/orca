@@ -292,6 +292,11 @@ export function continueRestoredWorkerMailSoon(
   setTimeout(() => {
     if (isCurrent()) {
       continueAllUnreadWorkerMail(runtime, db)
+      void import('../../../../orchestration/team/team-runtime')
+        .then(({ recoverTeamsSoon }) => recoverTeamsSoon(runtime, db, isCurrent))
+        .catch((error: unknown) => {
+          console.warn('[team] could not start plan recovery', error)
+        })
     }
   }, 0).unref?.()
 }

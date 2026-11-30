@@ -13,6 +13,7 @@ export type FolderWorkspaceCreateInput = {
   linkedItems?: FolderWorkspace['linkedItems']
   linkedTaskSourceContext?: FolderWorkspace['linkedTaskSourceContext']
   createdWithAgent?: TuiAgent
+  agentTeam?: CreateWorktreeArgs['agentTeam']
   pendingFirstAgentMessageRename?: boolean
   agentLaunchMode?: 'structured'
   startupCommand?: string

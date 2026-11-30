@@ -25,6 +25,7 @@ import type {
   WorktreeSetupLaunch,
   WorktreeStartupLaunch
 } from './creation/launch-types'
+import type { WorktreeAgentTeamSetting } from '../repository/agent-team-template'
 import type {
   PreparedCheckoutMissReason,
   PreparedCheckoutOrigin,
@@ -77,6 +78,8 @@ export type WorktreeCreateTiming = {
   worktreeCount?: number
 }
 
+export type WorktreeCheckoutMode = 'git' | 'refs-cow'
+
 export type CreateSparseCheckoutRequest = {
   directories: string[]
   /** Retain preset identity only for an unedited saved directory list; persisted to WorktreeMeta for display. */
@@ -117,7 +120,11 @@ export type CreateWorktreeArgs = {
   approvedSetupHashes?: string[]
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
+  /** Default team future conversations inherit; absent inherits the project team. */
+  agentTeam?: WorktreeAgentTeamSetting
   sparseCheckout?: CreateSparseCheckoutRequest
+  /** 'refs-cow' block-clones the project's working tree (uncommitted changes included) from its HEAD instead of checking out the base. */
+  checkoutMode?: WorktreeCheckoutMode
   linkedIssue?: number
   linkedPR?: number
   linkedLinearIssue?: string

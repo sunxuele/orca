@@ -10,7 +10,8 @@ import {
   MessageSquare,
   Search,
   Smartphone,
-  TerminalSquare
+  TerminalSquare,
+  Users
 } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { BotAgentAvatar } from '@/components/bots/BotAgentAvatar'
@@ -346,7 +347,11 @@ function getActionPresentation(
       ]
         .filter(Boolean)
         .join(' · '),
-      icon: <AgentIcon agent={option.option.agent} size={14} />,
+      icon: option.option.projectTeam ? (
+        <Users size={14} />
+      ) : (
+        <AgentIcon agent={option.option.agent} size={14} />
+      ),
       label:
         labelOverride ?? t('auto.components.tab.bar.TabBarCreateEntry.b27864279e', 'Launch agent'),
       showDetail: true

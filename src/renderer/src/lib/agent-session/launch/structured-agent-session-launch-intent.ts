@@ -28,6 +28,11 @@ import type { StructuredLaunchSurfaceAddress } from './structured-agent-session-
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type {
+  AgentTeamSelection,
+  AgentTeamTemplate
+} from '../../../../../shared/repository/agent-team-template'
+import { resolveAgentTeamLaunch } from '@/lib/project-agent-team'
 
 export type StructuredAgentSessionLaunchIntent = {
   sessionId: string
@@ -93,7 +98,8 @@ export function createStructuredAgentSessionLaunchIntent(
   resumeFrom?: StructuredAgentSessionResumeSource,
   hostSeedOptions?: LaunchSeed,
   activate = true,
-  forkFrom?: StructuredAgentSessionForkSource
+  forkFrom?: StructuredAgentSessionForkSource,
+  agentTeam?: AgentTeamSelection
 ): StructuredAgentSessionLaunchIntent {
   const owner = structuredAgentSessionOwnerTarget(
     worktreeId,
@@ -118,7 +124,8 @@ export function createStructuredAgentSessionLaunchIntent(
     hostSeedOptions,
     forkFrom,
     // New chats keep the legacy id until pane keys address the tab by its own id.
-    undefined
+    undefined,
+    agentTeam
   )
 }
 
@@ -130,9 +137,19 @@ function buildStructuredAgentSessionLaunchIntent(
   resumeFrom: StructuredAgentSessionResumeSource | undefined,
   hostSeedOptions: LaunchSeed,
   forkFrom: StructuredAgentSessionForkSource | undefined,
-  tabId: string | undefined
+  tabId: string | undefined,
+  agentTeam: AgentTeamSelection | undefined,
+  /** A retry resends the frozen content; a fresh launch resolves today's template. */
+  frozenAgentTeamTemplate?: AgentTeamTemplate
 ): StructuredAgentSessionLaunchIntent {
   const state = useAppStore.getState()
+  const resolvedTeam = agentTeam ? resolveAgentTeamLaunch(state, worktreeId, agentTeam) : null
+  const template = frozenAgentTeamTemplate ?? resolvedTeam?.template
+  // An inherit that resolves no team is the host's default; sending it would look up a stale project template.
+  // A frozen retry resends the team it started with even if today's settings no longer resolve it.
+  const sendsTeam =
+    agentTeam !== undefined &&
+    (agentTeam.mode !== 'inherit' || resolvedTeam !== null || frozenAgentTeamTemplate !== undefined)
   return {
     sessionId,
     worktreeId,
@@ -146,6 +163,8 @@ function buildStructuredAgentSessionLaunchIntent(
       ...(resumeFrom ? { resumeFrom } : {}),
       ...(forkFrom ? { forkFrom } : {}),
       ...(tabId ? { tabId } : {}),
+      ...(sendsTeam ? { agentTeam } : {}),
+      ...(sendsTeam && template ? { agentTeamTemplate: template } : {}),
       randomUuid: createNonSecureContextUuid
     }),
     ...(forkFrom ? {} : launchSeedOptions(state, owner, agent, hostSeedOptions, resumeFrom))
@@ -181,7 +200,9 @@ export function retryStructuredAgentSessionLaunchIntent(
       fresh ? undefined : intent.params.resumeFrom,
       intent.seedOptions,
       intent.params.forkFrom,
-      intent.params.tabId
+      intent.params.tabId,
+      intent.params.agentTeam,
+      intent.params.agentTeamTemplate
     ),
     forkRequiresInheritedOriginal: intent.forkRequiresInheritedOriginal,
     explicitLaunchOptions: intent.explicitLaunchOptions
@@ -206,6 +227,10 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  /** The frozen team choice the create originally carried. */
+  agentTeam?: AgentTeamSelection
+  /** The frozen template content the create originally carried. */
+  agentTeamTemplate?: AgentTeamTemplate
   sendSelectionSupport?: boolean
   createMessageSupport?: boolean
 }): StructuredAgentSessionLaunchIntent {
@@ -231,7 +256,9 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
       ...(args.tabId ? { tabId: args.tabId } : {}),
       ...(args.firstMessage ? { firstMessage: args.firstMessage } : {}),
       ...(args.optionsMode ? { optionsMode: args.optionsMode } : {}),
-      ...(args.options ? { options: args.options } : {})
+      ...(args.options ? { options: args.options } : {}),
+      ...(args.agentTeam ? { agentTeam: args.agentTeam } : {}),
+      ...(args.agentTeamTemplate ? { agentTeamTemplate: args.agentTeamTemplate } : {})
     },
     ...(args.createMessageSupport === undefined
       ? {}

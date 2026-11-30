@@ -1,14 +1,22 @@
-import { Bot, ChevronDown } from 'lucide-react'
+import { Bot, ChevronDown, Users } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import {
+  resolveAgentTeam,
+  savedAgentTeamSelection,
+  type AgentTeamSelection
+} from '@/lib/project-agent-team'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
+import { EMPTY_AGENT_TEAM_TEMPLATES } from '../../../../../shared/repository/agent-team-template'
+import { useWorktreeAgentTeamTemplates } from '@/lib/agent-team-host-support'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
+import { useShallow } from 'zustand/react/shallow'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -117,6 +125,8 @@ export function LandingDefaultAgentItem({
           <QuickLaunchAgentMenuItems
             worktreeId={worktreeId}
             groupId={groupId}
+            launchSource="tab_bar_quick_launch"
+            offerProjectTeam
             onFocusTerminal={focusTerminalTabSurface}
           />
         </DropdownMenuContent>
@@ -141,10 +151,49 @@ export function LandingAgentResults({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const detectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
+  const supportsTemplates = useWorktreeAgentTeamTemplates(worktreeId)
+  const templates =
+    useAppStore((state) => state.settings?.agentTeamTemplates) ?? EMPTY_AGENT_TEAM_TEMPLATES
+  const defaultTeam = useAppStore(useShallow((state) => resolveAgentTeam(state, worktreeId)))
+  const defaultSelection = useAppStore(
+    useShallow((state) => savedAgentTeamSelection(state, worktreeId))
+  )
+  const teamLabel = t('project.agentTeam.title', 'Agent team')
+  const teamEntries: {
+    id: string
+    label: string
+    agent: NonNullable<ReturnType<typeof resolveAgentTeam>>['coordinator']['agent']
+    selection: AgentTeamSelection
+  }[] = []
+  if (supportsTemplates && defaultTeam) {
+    teamEntries.push({
+      id: 'project-agent-team',
+      label: teamLabel,
+      agent: defaultTeam.coordinator.agent,
+      selection: defaultSelection
+    })
+  }
+  for (const template of supportsTemplates ? templates : []) {
+    if (defaultSelection.mode === 'template' && defaultSelection.templateId === template.id) {
+      continue
+    }
+    teamEntries.push({
+      id: `project-agent-team:${template.id}`,
+      label: `${teamLabel}: ${template.name}`,
+      agent: template.team.coordinator.agent,
+      selection: { mode: 'template', templateId: template.id }
+    })
+  }
+  const shownTeams = teamEntries.filter((entry) =>
+    [entry.label, 'Agent team', 'Agent 团队', '团队', 'team'].some((label) =>
+      landingQueryMatches(label, query)
+    )
+  )
   const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget)
   const runLaunch = useTabAgentMenuLaunch({
     worktreeId,
     groupId,
+    launchSource: 'tab_bar_quick_launch',
     onFocusTerminal: focusTerminalTabSurface
   })
   const catalog = getAgentCatalog()
@@ -160,12 +209,28 @@ export function LandingAgentResults({
           )
         })
       : []
-  useLandingResultsChange(matches.map(rowId), onResultsChange)
-  if (matches.length === 0) {
+  useLandingResultsChange(
+    [...shownTeams.map((entry) => entry.id), ...matches.map(rowId)],
+    onResultsChange
+  )
+  if (shownTeams.length === 0 && matches.length === 0) {
     return null
   }
   return (
     <CommandGroup heading={t('components.tabGroup.splitPaneLanding.agents', 'Agents')}>
+      {shownTeams.map((entry) => (
+        <CommandItem
+          key={entry.id}
+          value={entry.id}
+          selection="palette"
+          onSelect={() =>
+            runLaunch({ agent: entry.agent, kind: 'chat' }, undefined, undefined, entry.selection)
+          }
+        >
+          <Users size={16} />
+          <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+        </CommandItem>
+      ))}
       {matches.map((row) => (
         <CommandItem
           key={rowId(row)}

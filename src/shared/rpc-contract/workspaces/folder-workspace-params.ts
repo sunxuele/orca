@@ -9,6 +9,7 @@ import { DiffCommentSchema } from '../../file-review/diff-comment-schema'
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
+import { worktreeAgentTeamSettingSchema } from '../../repository/agent-team-template'
 
 export const FolderWorkspaceHookCreateShape = {
   runHooks: z.boolean().optional(),
@@ -26,7 +27,8 @@ export const FolderWorkspaceHookCreateShape = {
   startupAgentArgs: AgentArgs.optional(),
   startupSessionOptions: z.record(z.string(), z.string()).optional(),
   startupLaunchPreferences: LaunchPreferences.optional(),
-  launchSource: LaunchSourceParam.optional()
+  launchSource: LaunchSourceParam.optional(),
+  agentTeam: worktreeAgentTeamSettingSchema.optional()
 }
 
 export function assertFolderWorkspaceStartup(

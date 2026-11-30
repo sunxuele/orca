@@ -15,6 +15,7 @@ import type { OrcaWorkspaceLayout } from './paths/orca-workspace-layout'
 import type { DiffComment, MobileDiffReviewState } from '../file-review/diff-comment-types'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
 import type { ExternalConversationLink } from '../connectors/external-conversation-link'
+import type { WorktreeAgentTeamSetting } from '../repository/agent-team-template'
 
 export type ArchivedCheckout = {
   branch: string
@@ -77,6 +78,8 @@ export type WorktreeMeta = {
   lastTerminalUseAt?: number
   /** See {@link Worktree.createdAt}. Persisted to orca-data.json. */
   createdAt?: number
+  /** See {@link Worktree.agentTeam}. Absent inherits the project team. */
+  agentTeam?: WorktreeAgentTeamSetting
   /** See {@link Worktree.createdWithAgent}. Persisted to orca-data.json. */
   createdWithAgent?: TuiAgent
   /** See {@link Worktree.pendingFirstAgentMessageRename}. */

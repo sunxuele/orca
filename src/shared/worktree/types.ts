@@ -9,6 +9,7 @@ import type { BuiltInWorktreeVisibilitySourceId } from '../repository/repo-types
 import type { WorktreeIdentity } from './identity'
 import type { WorktreeScanFailureKind } from './catalog/worktree-scan-failure'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
+import type { WorktreeAgentTeamSetting } from '../repository/agent-team-template'
 
 export type WorkspaceAttachmentOrigin = {
   kind: 'observed'
@@ -146,6 +147,8 @@ export type Worktree = {
   lastTerminalUseAt?: number
   /** Orca-created worktrees get a short Recent grace period against ambient PTY bumps. Discovered/legacy rows omit this timestamp. */
   createdAt?: number
+  /** Saved conversation default; absent inherits the project team. */
+  agentTeam?: WorktreeAgentTeamSetting
   /** Seed a replacement terminal with the original agent after every visible surface has closed. */
   createdWithAgent?: TuiAgent
   /** Awaiting a first-agent-message branch/title rename. */

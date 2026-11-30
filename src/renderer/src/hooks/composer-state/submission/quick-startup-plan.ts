@@ -118,6 +118,7 @@ export async function prepareQuickComposerStartup(
     executionHostId: ComposerModel['selectedRepoExecutionHostId']
     linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0]
     note: string
+    projectTeamPrompt?: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
     ephemeralVm?: boolean
   }
@@ -129,10 +130,9 @@ export async function prepareQuickComposerStartup(
         executionHostId: input.executionHostId ?? undefined
       })
     : undefined
-  const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(
-    input.agent ? input.linkedWorkItem : null,
-    input.note
-  )
+  const { prompt, draftPrompt } = input.projectTeamPrompt
+    ? { prompt: input.projectTeamPrompt, draftPrompt: null }
+    : resolveQuickCreateLinkedWorkItemPrompt(input.agent ? input.linkedWorkItem : null, input.note)
   const settings = input.settings
     ? {
         ...input.settings,

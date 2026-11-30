@@ -4,6 +4,7 @@ import { editorFormatterSchema } from '../../../shared/editor/formatting/editor-
 import type { GitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
 import { normalizeRepoBadgeColor } from '../../../shared/repository/appearance/repo-badge-color'
 import { sanitizeRepoIcon } from '../../../shared/repository/appearance/repo-icon'
+import { repoAgentTeamSchema } from '../../../shared/repository/repo-agent-team'
 import {
   normalizeGhAccountBinding,
   type GhAccountBinding
@@ -82,6 +83,8 @@ export function sanitizeRepoUpdatesForPersistence<
       | 'projectHostSetupMethod'
       | 'forkSyncMode'
       | 'agentWorkspaceTrust'
+      | 'agentTeam'
+      | 'defaultAgentTeamTemplateId'
       | 'defaultJiraProject'
       | 'customWorktreeVisibilitySources'
       | 'worktreeVisibilitySourcePreferences'
@@ -92,6 +95,9 @@ export function sanitizeRepoUpdatesForPersistence<
   }
 >(updates: T): T {
   const sanitized = { ...updates }
+  if (sanitized.agentTeam != null) {
+    sanitized.agentTeam = repoAgentTeamSchema.parse(sanitized.agentTeam)
+  }
   if ('editorFormatter' in sanitized && sanitized.editorFormatter !== undefined) {
     sanitized.editorFormatter = editorFormatterSchema.parse(sanitized.editorFormatter)
   }

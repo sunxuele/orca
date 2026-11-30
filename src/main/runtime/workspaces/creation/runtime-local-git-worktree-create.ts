@@ -7,6 +7,10 @@ import { normalizeSparseDirectories } from '../../../ipc/repos/sparse-checkout-d
 import { configureCreatedWorktreePushTarget } from '../../../ipc/worktrees/worktree-remote'
 import { addSparseWorktree } from '../../../git/worktrees/creation/worktree-sparse-add'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
+import {
+  addRefsCowWorktree,
+  assertRefsCowCreateCompatible
+} from '../../../git/worktrees/creation/worktree-refs-cow-copy'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult
@@ -139,6 +143,20 @@ export async function createRuntimeLocalGitWorktree(args: {
   let addResult: AddWorktreeResult
   try {
     addResult = await args.timing.time('git_worktree_add', async () => {
+      if (args.request.checkoutMode === 'refs-cow') {
+        assertRefsCowCreateCompatible({
+          sparse: sparseDirectories.length > 0,
+          existingBranch:
+            args.checkoutExistingBranch || args.request.branchIntent === 'open-existing-v2'
+        })
+        // The copy is the project's live state, so the prepared-checkout pool cannot serve it.
+        return addRefsCowWorktree({
+          repoPath: args.repo.path,
+          worktreePath: args.worktreePath,
+          branch: args.branchName,
+          wslDistro: args.localWorktreeGitOptions.wslDistro
+        })
+      }
       // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.
       if (
         sparseDirectories.length > 0 ||

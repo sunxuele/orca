@@ -119,6 +119,7 @@ export async function launchStructuredWorktreeSession(
     ...(request.launchInputs?.chatSessionOptions !== undefined
       ? { chatLaunchOptions: request.launchInputs.chatSessionOptions }
       : {}),
+    ...(request.agentTeamSelection ? { agentTeam: request.agentTeamSelection } : {}),
     prompt: request.launchDraftPrompt ?? request.quickPrompt,
     promptAttachments,
     promptSkills: pending?.heldChatSkills,

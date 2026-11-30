@@ -83,6 +83,8 @@ export type RepoUpdate = Partial<
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null
+  agentTeam?: Repo['agentTeam']
+  defaultAgentTeamTemplateId?: Repo['defaultAgentTeamTemplateId']
 }
 
 export type ProjectUpdate = ProjectUpdateArgs['updates']
@@ -172,6 +174,8 @@ export type AddRepoPathOptions = {
   runtimeEnvironmentId?: string | null
   /** Overrides the host's basename naming for the new project. */
   displayName?: string
+  /** Default team template chosen while creating the project; undefined leaves legacy behavior. */
+  defaultAgentTeamTemplateId?: string | null
   /** The Add Project dialog shows a WSL host's Windows drive refusal inline; toasts above a modal cannot take clicks. */
   onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal) => void
 }

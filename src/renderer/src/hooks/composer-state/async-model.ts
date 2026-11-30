@@ -48,6 +48,8 @@ export type ComposerAsyncModel = {
   clearSetupChoiceReveal: () => void
   sparseEnabled: boolean
   setSparseEnabled: React.Dispatch<React.SetStateAction<boolean>>
+  refsCowCopyEnabled: boolean
+  setRefsCowCopyEnabled: React.Dispatch<React.SetStateAction<boolean>>
   sparseDirectories: string
   setSparseDirectories: React.Dispatch<React.SetStateAction<string>>
   sparseSelectedPresetId: string | null

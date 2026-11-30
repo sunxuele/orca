@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { isTeamScheduler } from '../../../../../orchestration/team/team-authority'
+import type { RpcContext } from '../../../../core'
 import { isInBotHome } from '../../../../../../bots/bot-home-membership'
 import {
   sessionCallerOf,
@@ -38,18 +40,19 @@ export function startsInChatLineage(
 
 /** The start's mode: the host's settings, unless the caller's lineage starts its workers as chats. */
 export function decideStartMode(
-  runtime: Parameters<typeof startsInChatLineage>[0] &
-    Parameters<typeof readWorkerStartModeSettings>[0],
+  context: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>,
   db: OrchestrationDb,
   params: Parameters<typeof decideWorkerStartMode>[0]['params'] & {
     from?: string
     retryOf?: string
     chatLineage?: true
   },
-  caller: OrchestrationEntryCaller | undefined,
   followUp: { of: string } | undefined
 ): { mode: ReturnType<typeof decideWorkerStartMode>; chatLineage: boolean } {
-  const chatLineage = startsInChatLineage(runtime, db, params, caller, followUp?.of)
+  const { runtime, orchestrationCaller } = context
+  const chatLineage =
+    isTeamScheduler(context) ||
+    startsInChatLineage(runtime, db, params, orchestrationCaller, followUp?.of)
   const settings = readWorkerStartModeSettings(runtime)
   return { mode: decideWorkerStartMode({ params, settings, chatLineage }), chatLineage }
 }
@@ -77,7 +80,7 @@ export function lineageModeForResolvedAgent(
 
 /** A lineage start that had to take a terminal says why on its item too, where its owner looks.
  *  An explicit `--terminal` reuse fell back from nothing (and may name a chat), so it notes nothing. */
-export async function noteTerminalFallbackOnItem(
+async function recordTerminalFallbackOnItem(
   runtime: { botItems: Pick<OrcaRuntimeService['botItems'], 'store' | 'changed'> },
   start: { itemUid?: string; chatLineage: boolean; terminal?: string },
   receipt: unknown
@@ -108,3 +111,10 @@ const TerminalFallbackReceipt = z.object({
   state: z.enum(['ready', 'starting']),
   mode: z.object({ mode: z.string(), detail: z.string() })
 })
+export function noteTerminalFallbackOnItem(
+  ...args: Parameters<typeof recordTerminalFallbackOnItem>
+): Promise<void> {
+  return recordTerminalFallbackOnItem(...args).catch((error: unknown) => {
+    console.warn('[orchestration] item fallback note failed', error)
+  })
+}

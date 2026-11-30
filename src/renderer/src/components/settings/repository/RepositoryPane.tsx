@@ -34,7 +34,7 @@ import { getRepositoryPaneSearchMetadata } from './repository-search'
 import { RepositoryHostSetupsSection } from './hosts/RepositoryHostSetupsSection'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryForkSyncSection } from './source-control/RepositoryForkSyncSection'
-import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
+import { RepositoryAgentSections } from './RepositoryAgentTeamSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { RepositoryGitHubAccountSection } from './source-control/RepositoryGitHubAccountSection'
@@ -293,7 +293,8 @@ export function RepositoryPane({
           forceVisible={forceFullPaneForRepoMatch}
         />
 
-        <RepositoryAgentTrustSection
+        <RepositoryAgentSections
+          key={`agent-team:${selectedHostId}:${repo.id}`}
           repo={repo}
           updateRepo={updateSelectedRepo}
           forceVisible={forceFullPaneForRepoMatch}

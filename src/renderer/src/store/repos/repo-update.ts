@@ -7,6 +7,7 @@ import { normalizeGhAccountBinding } from '../../../../shared/github/accounts/ac
 import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import { findRepoForHost, repoMatchesHostIdentity } from './repo-host-identity'
+import { repoAgentTeamUpdatePersisted } from './repo-agent-team-update-persisted'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -178,6 +179,9 @@ export function createRepoUpdateActions(
             sanitizedUpdates.browserProfileId !== undefined &&
             (updatedRepo?.browserProfileId ?? null) !== sanitizedUpdates.browserProfileId
           ) {
+            return false
+          }
+          if (!repoAgentTeamUpdatePersisted(updatedRepo, sanitizedUpdates)) {
             return false
           }
           set((s) => {

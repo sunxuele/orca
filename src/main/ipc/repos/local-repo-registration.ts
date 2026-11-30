@@ -19,7 +19,8 @@ export async function addLocalRepoFromPath(
   store: Store,
   path: string,
   kind: 'git' | 'folder' = 'git',
-  displayName?: string
+  displayName?: string,
+  defaultAgentTeamTemplateId?: string | null
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   if (repoKind === 'git') {
@@ -87,12 +88,15 @@ export async function addLocalRepoFromPath(
   if (raceWinner) {
     return { repo: raceWinner, alreadyExisted: true }
   }
-  const repo = createLocalProjectRecord({
-    path: resolvedPath,
-    displayName: displayName?.trim() || getRepoName(resolvedPath),
-    kind: repoKind,
-    detected
-  })
+  const repo = {
+    ...createLocalProjectRecord({
+      path: resolvedPath,
+      displayName: displayName?.trim() || getRepoName(resolvedPath),
+      kind: repoKind,
+      detected
+    }),
+    ...(defaultAgentTeamTemplateId ? { defaultAgentTeamTemplateId } : {})
+  }
 
   store.addRepo(repo)
   await prepareLocalWorktreeRootForRepo(store, repo)

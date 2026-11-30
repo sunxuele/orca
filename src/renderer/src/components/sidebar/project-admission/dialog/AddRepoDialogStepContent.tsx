@@ -48,6 +48,7 @@ type AddRepoDialogStepContentProps = {
   createParent: string
   createError: string | null
   isCreating: boolean
+  defaultAgentTeamTemplateId: string | null
   hostSelector?: ReactNode
   /** A WSL host's Windows drive refusal, with its "Add on this computer" action. */
   windowsDriveNotice?: ReactNode
@@ -80,6 +81,7 @@ type AddRepoDialogStepContentProps = {
   onOpenNestedRootFolder: () => void
   onCreateNameChange: (name: string) => void
   onCreateParentChange: (parent: string) => void
+  onDefaultAgentTeamTemplateIdChange: (templateId: string | null) => void
   onPickCreateParent: () => void
   onCreate: () => void
 }
@@ -116,6 +118,7 @@ export function AddRepoDialogStepContent({
   createParent,
   createError,
   isCreating,
+  defaultAgentTeamTemplateId,
   hostSelector,
   windowsDriveNotice,
   actionsDisabled = false,
@@ -147,6 +150,7 @@ export function AddRepoDialogStepContent({
   onOpenNestedRootFolder,
   onCreateNameChange,
   onCreateParentChange,
+  onDefaultAgentTeamTemplateIdChange,
   onPickCreateParent,
   onCreate
 }: AddRepoDialogStepContentProps): React.JSX.Element | null {
@@ -261,6 +265,8 @@ export function AddRepoDialogStepContent({
         createParent={createParent}
         createError={createError}
         isCreating={isCreating}
+        defaultAgentTeamTemplateId={defaultAgentTeamTemplateId}
+        onDefaultAgentTeamTemplateIdChange={onDefaultAgentTeamTemplateIdChange}
         defaultParent={createDefaultParent}
         gitAvailability={createGitAvailability}
         runtimeParentStatus={createRuntimeParentStatus}

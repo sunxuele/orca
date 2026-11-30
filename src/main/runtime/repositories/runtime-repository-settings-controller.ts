@@ -46,6 +46,8 @@ type RepositoryUpdates = Partial<
     | 'kind'
     | 'symlinkPaths'
     | 'dictationTerms'
+    | 'agentTeam'
+    | 'defaultAgentTeamTemplateId'
     | 'issueSourcePreference'
     | 'defaultJiraProject'
     | 'externalWorktreeVisibility'

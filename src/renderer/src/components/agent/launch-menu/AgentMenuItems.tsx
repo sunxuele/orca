@@ -12,6 +12,9 @@ import {
 import React, { useCallback } from 'react'
 import { toast } from 'sonner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { resolveAgentMenuTeamLaunch, type AgentTeamSelection } from '@/lib/project-agent-team'
+import { agentTeamLaunchArgs } from '@/lib/agent-session/launch/agent-team-launch-args'
+import { useWorktreeAgentTeamTemplates } from '@/lib/agent-team-host-support'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
@@ -22,6 +25,7 @@ import {
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
+import { ProjectTeamMenuItem } from './ProjectTeamMenuItem'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -53,6 +57,7 @@ import {
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
   groupId: string
+  offerProjectTeam?: boolean
   /** Reuse the tab bar’s focus handoff after creating a terminal tab. */
   onFocusTerminal: (tabId: string) => void
   /** Forward the initial prompt; delivery policy determines submission versus a user-confirmed draft. */
@@ -92,8 +97,14 @@ export function useTabAgentMenuLaunch({
   /** A New Chat opened at once: its composer takes the focus the menu gives back. */
   onFocusChat?: (tabId: string) => void
 }) {
+  const supportsTemplates = useWorktreeAgentTeamTemplates(worktreeId)
   const runLaunch = useCallback(
-    (row: NewTabAgentMenuRow, draft?: AgentPickerDraft, pickerEntry?: AgentPickerEntry) => {
+    (
+      row: NewTabAgentMenuRow,
+      draft?: AgentPickerDraft,
+      pickerEntry?: AgentPickerEntry,
+      teamSelection: AgentTeamSelection | false = false
+    ) => {
       if (
         disabled ||
         row.kind === 'chat-unavailable' ||
@@ -104,20 +115,40 @@ export function useTabAgentMenuLaunch({
       ) {
         return false
       }
-      const { agent } = row
+      const state = useAppStore.getState()
+      const teamLaunch = resolveAgentMenuTeamLaunch({
+        state,
+        worktreeId,
+        rowKind: row.kind,
+        supportsTemplates,
+        teamSelection
+      })
+      if (!teamLaunch) {
+        return false
+      }
+      const { team, launchTeam } = teamLaunch
+      const agent = team?.coordinator.agent ?? row.agent
       const entry = getCatalogEntry(agent)
       const label = entry?.label ?? agent
       const result = launchAgentInNewTabWithOutcome({
         requestId: createNonSecureContextUuid(),
         focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(row.kind === 'chat' || row.kind === 'cli'
-          ? {
-              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
-              selectedExecutionHostId: row.executionHostId
-            }
-          : {}),
+        ...(team
+          ? agentTeamLaunchArgs({
+              team,
+              worktreeId,
+              executionHostId: row.executionHostId,
+              prompt,
+              draftPrompt: draft?.prompt
+            })
+          : row.kind === 'chat' || row.kind === 'cli'
+            ? {
+                requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+                selectedExecutionHostId: row.executionHostId
+              }
+            : {}),
         agent,
-        ...(draft
+        ...(draft && !team
           ? agentPickerFreshLaunchInputs(
               draft,
               {
@@ -129,9 +160,16 @@ export function useTabAgentMenuLaunch({
           : {}),
         worktreeId,
         groupId,
+        ...(launchTeam ? { agentTeam: launchTeam } : {}),
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
-        ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
-        ...(promptDelivery !== undefined ? { promptDelivery } : {}),
+        ...(team
+          ? {}
+          : prompt !== undefined
+            ? { prompt }
+            : draft?.prompt
+              ? { prompt: draft.prompt }
+              : {}),
+        ...(team || promptDelivery === undefined ? {} : { promptDelivery }),
         ...(launchSource !== undefined ? { launchSource } : {}),
         ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
         // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
@@ -181,7 +219,8 @@ export function useTabAgentMenuLaunch({
       onPromptHandedOff,
       disabled,
       onFocusHostTerminal,
-      onFocusChat
+      onFocusChat,
+      supportsTemplates
     ]
   )
 
@@ -193,7 +232,14 @@ function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): 
   const detectionTarget = useAgentDetectionTargetForWorktree(props.worktreeId)
   const model = useNewTabAgentMenuRows(props.worktreeId, true, detectionTarget)
   const runLaunch = useTabAgentMenuLaunch(props)
-  return <ProjectedAgentMenuItems {...props} model={model} runLaunch={runLaunch} />
+  return (
+    <>
+      {props.offerProjectTeam && (
+        <ProjectTeamMenuItem worktreeId={props.worktreeId} launch={runLaunch} />
+      )}
+      <ProjectedAgentMenuItems {...props} model={model} runLaunch={runLaunch} />
+    </>
+  )
 }
 
 export function ProjectedAgentMenuItems({

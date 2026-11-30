@@ -59,6 +59,7 @@ export class FolderWorkspacePersistenceOperations {
     connectionId?: string | null
     creatorProvenance?: FolderWorkspace['creatorProvenance']
     createdWithAgent?: FolderWorkspace['createdWithAgent']
+    agentTeam?: FolderWorkspace['agentTeam']
     pendingFirstAgentMessageRename?: boolean
   }): FolderWorkspace {
     const group = (this.state.projectGroups ?? []).find(
@@ -103,6 +104,7 @@ export class FolderWorkspacePersistenceOperations {
       isPinned: false,
       sortOrder: now,
       ...(input.createdWithAgent ? { createdWithAgent: input.createdWithAgent } : {}),
+      ...(input.agentTeam ? { agentTeam: input.agentTeam } : {}),
       ...(input.pendingFirstAgentMessageRename === true && input.createdWithAgent
         ? { pendingFirstAgentMessageRename: true }
         : {}),

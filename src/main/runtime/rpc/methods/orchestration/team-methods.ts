@@ -1,0 +1,46 @@
+import { defineOrchestrationMethod } from './access/orchestration-method-access'
+import {
+  TeamCallParams,
+  TeamRerunParams
+} from '../../../../../shared/rpc-contract/orchestration/team-params'
+import { readActingSessionRecord } from '../../orchestration/callers/orchestration-session-caller'
+import { resolveOrcaSessionParty } from '../../../orchestration/addressing/orchestration-party'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+
+export const ORCHESTRATION_TEAM_METHODS = [
+  defineOrchestrationMethod({
+    name: 'orchestration.team',
+    permission: 'workspace',
+    access: { kind: 'writes', caller: 'from', targets: {} },
+    params: TeamCallParams,
+    handler: async (params, ctx) => {
+      const { callTeam } = await import('../../../orchestration/team/team-runtime')
+      return callTeam(params.body, ctx)
+    }
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.teamRerun',
+    permission: 'workspace',
+    access: { kind: 'writes', targets: { session: 'session' } },
+    params: TeamRerunParams,
+    handler: async (params, ctx) => {
+      if (!ctx.caller || isAgentRpcCaller(ctx.caller) || ctx.orchestrationCaller) {
+        throw new Error('Team rerun UI requires an authenticated user interface')
+      }
+      const { sessionId, record } = await readActingSessionRecord(
+        ctx.runtime,
+        params.session,
+        'orchestration.teamRerun'
+      )
+      const { callTeam } = await import('../../../orchestration/team/team-runtime')
+      return callTeam(params.body, {
+        ...ctx,
+        orchestrationCaller: {
+          ...resolveOrcaSessionParty(sessionId, ctx.runtime.getOrchestrationDb()),
+          sessionId,
+          workspaceId: record.location.workspaceId
+        }
+      })
+    }
+  })
+]

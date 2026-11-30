@@ -39,6 +39,11 @@ import { resolveUncommittedStructuredCreate } from './structured-agent-session-p
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import type {
+  AgentTeamSelection,
+  AgentTeamTemplate
+} from '../../../../../../shared/repository/agent-team-template'
+import { bindTeamSessionForPreparedCreate } from '../../../../orchestration/team/team-session-binding'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -72,6 +77,9 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
+  /** The structured launch's team choice; absent on older clients and internal creates. */
+  agentTeam?: AgentTeamSelection
+  agentTeamTemplate?: AgentTeamTemplate
   atRest?: boolean
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
@@ -142,6 +150,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? { ...resolved.options, ...args.options }
       : { ...seededPermissionMode(resolved.options), ...args.options }
     : resolved.options
+  bindTeamSessionForPreparedCreate(args, resolved)
   return {
     host,
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),

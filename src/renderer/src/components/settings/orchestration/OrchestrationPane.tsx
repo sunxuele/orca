@@ -31,6 +31,7 @@ import {
 import { OrchestrationWorkerAutoReleaseSetting } from './OrchestrationWorkerAutoReleaseSetting'
 import { OrchestrationCoordinatorApprovalsSetting } from './OrchestrationCoordinatorApprovalsSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { AgentTeamTemplatesSetting } from '../repository/AgentTeamTemplatesSetting'
 
 const EXAMPLE_ICONS = {
   handoff: ArrowRightLeft,
@@ -176,6 +177,7 @@ export function OrchestrationPane({
             updateSettings={updateSettings}
           />
         ) : null}
+        <AgentTeamTemplatesSetting settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
 
       {/* COMPAT(wsl-bridge): removed when WSL runs as an orcad host. */}

@@ -1,5 +1,7 @@
 // The orchestration workers a native chat started, as its composer tray and side panel draw them.
 
+import type { RepoAgentTeam } from './repository/repo-agent-team'
+
 export const ORCHESTRATION_SESSION_WORKERS_METHOD = 'orchestration.sessionWorkers'
 
 /** A result line is a glance, not the report; the full text stays in `worker-show`. */
@@ -59,9 +61,30 @@ export type OrchestrationSessionWorker = {
 
 export type OrchestrationSessionWorkersResult = {
   workers: OrchestrationSessionWorker[]
+  tasks?: OrchestrationSessionTask[]
+  /** The frozen team this session started with, when it was launched as a team coordinator. */
+  team?: RepoAgentTeam | null
   /** The host announces each worker a session starts or settles (orchestrationSessionWorkersChanged);
    *  absent on older hosts, whose readers re-read on each new transcript row instead. */
   workerNotices?: true
+}
+
+export type OrchestrationSessionTask = {
+  id: string
+  spec: string
+  status: string
+  task_title: string | null
+  display_name: string | null
+  parent_id: string | null
+  deps: string
+  result: string | null
+  team?: {
+    planId: string
+    stepKey: string
+    revision: number
+    attempt: number
+    error?: string
+  }
 }
 
 export type OrchestrationSessionWorkerActivity =

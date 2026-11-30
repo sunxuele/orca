@@ -7,11 +7,9 @@ import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/create
 import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { ensureAgentStartupInTerminal } from '@/lib/workspace/creation/new-workspace'
 import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { buildAgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import '@/diagnostics/telemetry/telemetry'
 import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -32,9 +30,9 @@ import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveExecutionHostAgentStartupShell } from '@/runtime/hosts/platform/execution-host-facts'
 import {
-  buildFolderWorkspaceLinkedStartupPlan,
+  buildFolderWorkspaceSubmitStartupPlan,
   getFolderWorkspaceAgentLaunchFact,
-  resolveFolderWorkspaceLaunchDraft
+  resolveFolderWorkspaceLaunchPrompt
 } from './folder-workspace-agent-startup'
 
 import { translate } from '@/i18n/i18n'
@@ -57,6 +55,9 @@ export async function submitFolderWorkspaceCreate({
   legacyLaunchInputs,
   sessionOptions: requestedSessionOptions,
   chatSessionOptions: requestedChatSessionOptions,
+  agentTeamSelection,
+  agentTeamSetting,
+  agentTeam,
   autoRenameBranchFromWork,
   settings,
   agentCmdOverrides,
@@ -80,6 +81,14 @@ export async function submitFolderWorkspaceCreate({
     lastAutoName,
     linkedWorkItem
   })
+  const { prompt: launchPrompt, draftPrompt: launchDraftPrompt } =
+    resolveFolderWorkspaceLaunchPrompt({
+      agentTeam,
+      projectGroupId: projectGroup.id,
+      linkedWorkItem,
+      note,
+      quickAgent
+    })
   const launchHost = getFolderWorkspaceAgentLaunchFact(
     useAppStore.getState(),
     readRuntimeStatuses(),
@@ -105,52 +114,32 @@ export async function submitFolderWorkspaceCreate({
           : (preferences?.agentLaunchChoices ?? settings.agentLaunchChoices)
       }
     : settings
-  const startupPlan =
-    quickAgent && launchPlatform && linkedWorkItem
-      ? buildFolderWorkspaceLinkedStartupPlan({
-          agent: quickAgent,
-          settings: effectiveSettings,
-          linkedWorkItem,
-          note,
-          agentCmdOverrides,
-          agentArgs,
-          sessionOptions,
-          agentEnv,
-          platform: launchPlatform,
-          shell: launchShell,
-          isRemote: launchIsRemote
-        })
-      : quickAgent && launchPlatform
-        ? buildAgentStartupPlan({
-            ...resolveAgentStartupPlanInputs({
-              agent: quickAgent,
-              settings: effectiveSettings ?? { agentCmdOverrides },
-              agentArgs: settings ? agentArgs : (agentArgs ?? null),
-              sessionOptions,
-              platform: launchPlatform,
-              shell: launchShell,
-              isRemote: launchIsRemote
-            }),
-            ...(agentEnv ? { agentEnv } : {}),
-            prompt: note,
-            allowEmptyPromptLaunch: true
-          })
-        : null
-  // Argv prefill embeds the draft in launchCommand, so draftPrompt alone cannot detect it.
-  const launchDraftPrompt =
-    quickAgent && linkedWorkItem ? resolveFolderWorkspaceLaunchDraft(linkedWorkItem, note) : null
+  const startupPlan = buildFolderWorkspaceSubmitStartupPlan({
+    agent: quickAgent,
+    launchPrompt,
+    linkedWorkItem,
+    settings: effectiveSettings,
+    agentCmdOverrides,
+    agentArgs,
+    sessionOptions,
+    agentEnv,
+    platform: launchPlatform,
+    shell: launchShell,
+    isRemote: launchIsRemote
+  })
   const launchRequest = quickAgent
     ? {
         requestId: createBrowserUuid(),
         agent: quickAgent,
         ...(sessionOptions ? { launchOptions: sessionOptions } : {}),
         ...(chatSessionOptions !== undefined ? { chatLaunchOptions: chatSessionOptions } : {}),
+        ...(agentTeamSelection ? { agentTeam: agentTeamSelection } : {}),
         workspace: {
           kind: 'folder' as const,
           runtimeEnvironmentId,
           executionHostId: getRepoExecutionHostId(projectGroup)
         },
-        prompt: launchDraftPrompt ?? note,
+        prompt: launchDraftPrompt ?? launchPrompt,
         promptDelivery: launchDraftPrompt ? ('draft' as const) : ('auto-submit' as const)
       }
     : null
@@ -212,6 +201,7 @@ export async function submitFolderWorkspaceCreate({
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(linkedTaskSourceContext ? { linkedTaskSourceContext } : {}),
     ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
+    ...(agentTeamSetting ? { agentTeam: agentTeamSetting } : {}),
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!result) {

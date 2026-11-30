@@ -20,6 +20,9 @@ import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/type
 /** Trailing bag for `createWorktree` args that outgrew its positional list. */
 export type CreateWorktreeCallOptions = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
+  checkoutMode?: CreateWorktreeArgs['checkoutMode']
+  /** Saved conversation default; absent inherits the project team. */
+  agentTeam?: CreateWorktreeArgs['agentTeam']
   /** Captured before background preparation so navigation cannot retarget creation. */
   executionHostId?: ExecutionHostId
   linkedWorkItem?: WorkspaceLinkedItem | null
@@ -99,7 +102,9 @@ function sharedCreateFields(
     setupDecision: request.setupDecision,
     ...(options ? pickApprovedSetupHashes(options) : {}),
     ...(options?.setupOnly !== undefined ? { setupOnly: options.setupOnly } : {}),
+    ...(request.agentTeam ? { agentTeam: request.agentTeam } : {}),
     sparseCheckout: request.sparseCheckout,
+    ...(options?.checkoutMode === 'refs-cow' ? { checkoutMode: 'refs-cow' as const } : {}),
     ...(request.displayName ? { displayName: request.displayName } : {}),
     ...((request.displayNameKind ?? options?.displayNameKind)
       ? { displayNameKind: request.displayNameKind ?? options?.displayNameKind }

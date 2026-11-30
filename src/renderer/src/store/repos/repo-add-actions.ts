@@ -43,13 +43,15 @@ export function createRepoAddActions(
             ? runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId ?? null)
             : defaultCreationHost(get().settings)
         const displayName = options?.displayName?.trim() || undefined
+        const defaultAgentTeamTemplateId = options?.defaultAgentTeamTemplateId
         let repo: Repo
         try {
           if (target.kind === 'local') {
             const result = await window.api.repos.add({
               path,
               kind,
-              ...(displayName ? { displayName } : {})
+              ...(displayName ? { displayName } : {}),
+              ...(defaultAgentTeamTemplateId !== undefined ? { defaultAgentTeamTemplateId } : {})
             })
             if ('error' in result) {
               throw new Error(result.error)
@@ -63,7 +65,14 @@ export function createRepoAddActions(
                 await callRuntimeRpc<{ repo: Repo }>(
                   target,
                   'repo.add',
-                  { path, kind, ...(displayName ? { displayName } : {}) },
+                  {
+                    path,
+                    kind,
+                    ...(displayName ? { displayName } : {}),
+                    ...(defaultAgentTeamTemplateId !== undefined
+                      ? { defaultAgentTeamTemplateId }
+                      : {})
+                  },
                   // Adding a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
                   { timeoutMs: 15_000, wake: true }
                 )

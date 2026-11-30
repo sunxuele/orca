@@ -135,6 +135,7 @@ export function folderWorkspaceToWorktree(folderWorkspace: FolderWorkspace): Wor
       ? { lastTerminalUseAt: folderWorkspace.lastTerminalUseAt }
       : {}),
     createdAt: folderWorkspace.createdAt,
+    ...(folderWorkspace.agentTeam ? { agentTeam: folderWorkspace.agentTeam } : {}),
     createdWithAgent: folderWorkspace.createdWithAgent,
     pendingFirstAgentMessageRename: folderWorkspace.pendingFirstAgentMessageRename,
     firstAgentMessageRenameError: folderWorkspace.firstAgentMessageRenameError,

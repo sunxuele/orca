@@ -9,6 +9,13 @@ import {
   CreateProjectParentBrowser
 } from '../create/CreateProjectLocationField'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import {
+  AGENT_TEAM_NONE_VALUE,
+  AgentTeamTemplateSelect
+} from '@/components/agent/team/AgentTeamTemplateSelect'
+import { EMPTY_AGENT_TEAM_TEMPLATES } from '../../../../../../shared/repository/agent-team-template'
+import { useRuntimeEnvironmentAgentTeamTemplates } from '@/lib/agent-team-host-support'
 import {
   formatCreateProjectParentSummary,
   joinCreateProjectPath,
@@ -28,6 +35,8 @@ type CreateStepProps = {
   parentDefaultPending?: boolean
   manualParentEntry?: boolean
   runtimeEnvironmentId?: string | null
+  defaultAgentTeamTemplateId: string | null
+  onDefaultAgentTeamTemplateIdChange: (templateId: string | null) => void
   /** No host resolved yet (its server is still coming up): never create on this computer. */
   submitDisabled?: boolean
   /** A WSL host's Windows drive refusal for the parent folder. */
@@ -49,6 +58,8 @@ export function CreateStep({
   parentDefaultPending = false,
   manualParentEntry = false,
   runtimeEnvironmentId,
+  defaultAgentTeamTemplateId,
+  onDefaultAgentTeamTemplateIdChange,
   submitDisabled = false,
   notice,
   onNameChange,
@@ -57,6 +68,9 @@ export function CreateStep({
   onCreate
 }: CreateStepProps): React.JSX.Element {
   const t = useTranslate()
+  const templates =
+    useAppStore((state) => state.settings?.agentTeamTemplates) ?? EMPTY_AGENT_TEAM_TEMPLATES
+  const teamsSupported = useRuntimeEnvironmentAgentTeamTemplates(runtimeEnvironmentId)
   const [browsingParent, setBrowsingParent] = useState(false)
   // Remote hosts need typed paths; expose Location so creation does not appear blocked.
   const [advancedOpen, setAdvancedOpen] = useState(manualParentEntry)
@@ -232,6 +246,27 @@ export function CreateStep({
                 <p className="min-w-0 break-all rounded-md border border-border bg-background/40 px-2.5 py-2 font-mono text-[11px] text-muted-foreground">
                   {targetPathPreview}
                 </p>
+              )}
+
+              {templates.length > 0 && teamsSupported && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {t('project.agentTeam.defaultTitle', 'Default agent team')}
+                  </span>
+                  <AgentTeamTemplateSelect
+                    templates={templates}
+                    value={defaultAgentTeamTemplateId ?? AGENT_TEAM_NONE_VALUE}
+                    onChange={(next) =>
+                      onDefaultAgentTeamTemplateIdChange(
+                        next === AGENT_TEAM_NONE_VALUE ? null : next
+                      )
+                    }
+                    noneLabel={t('project.agentTeam.noTeam', 'No team')}
+                    ariaLabel={t('project.agentTeam.defaultTitle', 'Default agent team')}
+                    disabled={isCreating}
+                    className="max-w-56"
+                  />
+                </div>
               )}
             </div>
           )}

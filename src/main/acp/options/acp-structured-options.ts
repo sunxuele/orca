@@ -1,5 +1,5 @@
 import { acpEffortOption, acpInteractionModeValue, acpSelectChoices } from './acp-select-choices'
-import { acpModelMenuModels, withFastModeOption } from './acp-model-menu'
+import { acpModelMenuModels, acpSessionEfforts, withFastModeOption } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
 import { acpSessionSlashCommand } from './acp-session-slash-command'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
@@ -210,6 +210,9 @@ export class AcpStructuredOptions {
   readCommands(): AgentSessionSlashCommand[] | undefined {
     return this.commands
   }
+
+  /** The running model's efforts even when its model select omits the running choice. */
+  readRunningEfforts = () => acpSessionEfforts(this.effortOption())
 
   offersEffort(value: string): boolean {
     const option = this.effortOption()

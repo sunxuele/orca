@@ -45,6 +45,7 @@ export type RepositoryApi = {
     path: string
     kind?: 'git' | 'folder'
     displayName?: string
+    defaultAgentTeamTemplateId?: string | null
   }) => Promise<{ repo: Repo } | { error: string }>
   removeForHost: (args: { repoId: string; hostId: string }) => Promise<void>
   reorder: (args: { orderedIds: string[] }) => Promise<{ status: 'applied' | 'rejected' }>
@@ -88,6 +89,8 @@ export type RepositoryApi = {
       ghAccount?: GhAccountBinding | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       browserProfileId?: string | null
+      agentTeam?: Repo['agentTeam']
+      defaultAgentTeamTemplateId?: Repo['defaultAgentTeamTemplateId']
     }
   }) => Promise<Repo>
   pickFolder: () => Promise<string | null>
@@ -100,6 +103,7 @@ export type RepositoryApi = {
     parentPath: string
     name: string
     kind: 'git' | 'folder'
+    defaultAgentTeamTemplateId?: string | null
   }) => Promise<{ repo: Repo } | RepoCreateFailure>
   isGitAvailable: () => Promise<boolean>
   getDefaultCreateProjectParent: () => Promise<string>

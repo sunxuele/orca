@@ -56,6 +56,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   refreshLocalBaseRefOnWorktreeCreate?: boolean
   localBaseRefSuggestionDismissed?: boolean
   sparseCheckout?: { directories: string[]; presetId?: string }
+  checkoutMode?: CreateWorktreeArgs['checkoutMode']
   pushTarget?: GitPushTarget
   runHooks?: boolean
   activate?: boolean
@@ -64,6 +65,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
   setupOnly?: boolean
+  /** Worktree default team for new conversations; absent inherits the project team. */
+  agentTeam?: CreateWorktreeArgs['agentTeam']
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
   createdWithAgent?: TuiAgent

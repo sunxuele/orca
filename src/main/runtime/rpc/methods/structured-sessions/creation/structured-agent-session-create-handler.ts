@@ -115,6 +115,8 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         ...(params.optionsMode ? { optionsMode: params.optionsMode } : {}),
         ...(params.options ? { options: params.options } : {}),
         ...(params.firstMessage ? { firstMessage: params.firstMessage } : {}),
+        ...(params.agentTeam ? { agentTeam: params.agentTeam } : {}),
+        ...(params.agentTeamTemplate ? { agentTeamTemplate: params.agentTeamTemplate } : {}),
         atRest: Boolean(
           params.forkFrom ||
           params.firstMessage ||

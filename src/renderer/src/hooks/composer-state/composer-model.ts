@@ -48,6 +48,7 @@ export type QuickCreationExecutionInput = Pick<
   | 'selectedWorkspaceTarget'
   | 'settings'
   | 'sparseEnabled'
+  | 'refsCowCopyEnabled'
   | 'taskSourceContext'
   | 'telemetrySource'
 >
