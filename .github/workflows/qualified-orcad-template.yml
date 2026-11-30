@@ -10,6 +10,10 @@ on:
         description: Qualify on Blacksmith; disable inside the SignPath signing workflow.
         type: boolean
         default: true
+      macos_arm_runner:
+        description: Override the hosted label for the macOS ARM qualification lane.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -87,6 +91,7 @@ jobs:
       ref: ${{ inputs.ref }}
       build_template: true
       fast_runners: ${{ inputs.fast_runners }}
+      macos_arm_runner: ${{ inputs.macos_arm_runner }}
 
   save:
     needs: [cache, qualify]

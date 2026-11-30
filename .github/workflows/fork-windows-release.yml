@@ -31,6 +31,7 @@ jobs:
     with:
       ref: refs/tags/${{ inputs.tag }}
       fast_runners: false
+      macos_arm_runner: macos-26
 
   release-windows:
     if: github.repository == 'sunxuele/orca'

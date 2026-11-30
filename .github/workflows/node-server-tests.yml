@@ -46,6 +46,10 @@ on:
         description: Use Blacksmith where the platform and architecture are available
         type: boolean
         default: true
+      macos_arm_runner:
+        description: Override the hosted label for the macOS ARM qualification lane.
+        type: string
+        default: ''
   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
   schedule:
     - cron: '30 11 * * *'
@@ -156,7 +160,9 @@ jobs:
     # Keep platform keys stable for slot names and Windows cross-compilation. PR and scheduled runs use the
     # free hosted label; only explicit fast_runners callers rent Blacksmith where it has the platform.
     runs-on: >-
-      ${{ inputs.fast_runners && fromJSON('{"ubuntu-22.04":"blacksmith-8vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-8vcpu-ubuntu-2404-arm","macos-15":"blacksmith-6vcpu-macos-15"}')[matrix.os] || matrix.os }}
+      ${{ (matrix.os == 'macos-15' && inputs.macos_arm_runner) ||
+      (inputs.fast_runners && fromJSON('{"ubuntu-22.04":"blacksmith-8vcpu-ubuntu-2204","ubuntu-24.04-arm":"blacksmith-8vcpu-ubuntu-2404-arm","macos-15":"blacksmith-6vcpu-macos-15"}')[matrix.os]) ||
+      matrix.os }}
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
