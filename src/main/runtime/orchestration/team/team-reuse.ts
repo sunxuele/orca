@@ -1,5 +1,4 @@
 import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
-import { resolveStructuredWorkerIdentity } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchStatus } from '../db/orchestration-records'
 import { readTeamPlans, type TeamPlan } from './team-store'
@@ -144,24 +143,19 @@ function resolveExplicitTeamReuse(
   }
   requireSourceAuthority({ plan, step, sourcePlan: source.plan, sourceStep })
   requireMatchingMember({ plan, step, sourcePlan: source.plan, sourceStep })
+  const allowed: readonly DispatchStatus[] =
+    source.plan.id === plan.id && sourceStep.key === step.key ? SETTLED : ['completed']
   const dispatch = request.reuseDispatchId
     ? sourceDispatchForStep(db, sourceStep, request.reuseDispatchId)
-    : latestDispatch(
-        db,
-        stepTaskIds(sourceStep),
-        source.plan.id === plan.id && sourceStep.key === step.key ? SETTLED : ['completed']
-      )
+    : latestDispatch(db, stepTaskIds(sourceStep), allowed)
   if (!dispatch) {
     throw new Error('The source step has no completed conversation to continue')
   }
-  const target = { plan: source.plan, step: sourceStep, dispatch }
-  // A legacy terminal dispatch has no structured identity to inspect here; launch revalidates it.
-  if (dispatch.assignee_handle && resolveStructuredWorkerIdentity(dispatch.assignee_handle, db)) {
-    assertTeamReuseTarget(db, plan, step, target, {
-      allowFailed: source.plan.id === plan.id && sourceStep.key === step.key
-    })
+  if (!allowed.includes(dispatch.status)) {
+    throw new Error('The selected worker dispatch has not completed')
   }
-  return target
+  // 数据库线程只校验持久化关系。主进程在启动复用前通过 selectedTeamFollowUp 核验会话宿主和运行状态。
+  return { plan: source.plan, step: sourceStep, dispatch }
 }
 
 function findSourcePlan(

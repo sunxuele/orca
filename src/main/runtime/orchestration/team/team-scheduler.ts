@@ -130,8 +130,9 @@ async function teamReuseFollowUp(
   const db = ctx.runtime.getOrchestrationDb()
   if (step.execution === 'reuse') {
     const target = resolveStoredTeamReuse(db, plan, step)
+    const followUp = selectedTeamFollowUp(plan, step, target, ctx)
     await pinResolvedReuse(db, plan, step, target)
-    return selectedTeamFollowUp(plan, step, target, ctx)
+    return followUp
   }
   const target = resolveImplicitTeamReuse(db, plan, step)
   if (!target) {
