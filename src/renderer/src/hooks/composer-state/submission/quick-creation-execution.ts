@@ -205,7 +205,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         sparseDirectories: selectedRepoIsGit && sparseEnabled ? normalizedSparseDirectories : null,
         sparsePresetId: effectivePresetId,
         ...(options?.agentTeamSetting ? { agentTeam: options.agentTeamSetting } : {}),
-        // The initial chat is either the explicit team launch or an explicit no-team conversation.
+        // The initial chat is either a resolved team launch or an explicit no-team conversation.
         agentTeamSelection: options?.agentTeamSelection ?? { mode: 'none' as const },
         refsCowCopy: selectedRepoIsGit && refsCowCopyEnabled,
         telemetrySource,

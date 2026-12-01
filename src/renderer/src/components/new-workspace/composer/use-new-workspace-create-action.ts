@@ -18,7 +18,7 @@ import type {
 import type { QuickSubmitOptions } from '@/hooks/composer-state/submission/quick-creation-request'
 
 type RecoveryPick = Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
-/** Create handler shared by the normal and team buttons; team launch resolves once in the caller. */
+/** Create handler for the primary button and shortcut; a resolved team launches its coordinator. */
 export function useNewWorkspaceCreateAction(input: {
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
   quickAgent: TuiAgent | null
@@ -27,16 +27,16 @@ export function useNewWorkspaceCreateAction(input: {
   pickerEntry: AgentPickerEntry | undefined
   launchChoice: AgentLaunchChoice | undefined
   launchExecutionHostId: ExecutionHostId | undefined
+  launchTeam: boolean
   team: RepoAgentTeam | null
   teamSelection: AgentTeamSelection
   teamSelectionForSubmit: WorktreeAgentTeamSetting | undefined
   teamCoordinatorSelection: { ready: boolean; choice?: AgentLaunchChoice } | null
   createDisabled: boolean
-  formDisabled: boolean
   isSubmissionCancelled: () => boolean
   modalData: ComposerModalData
   cardProps: ComposerCardSourceProps
-}): (launchTeam?: boolean) => Promise<void> {
+}): () => Promise<void> {
   const {
     submitQuick,
     quickAgent,
@@ -45,75 +45,70 @@ export function useNewWorkspaceCreateAction(input: {
     pickerEntry,
     launchChoice,
     launchExecutionHostId,
+    launchTeam,
     team,
     teamSelection,
     teamSelectionForSubmit,
     teamCoordinatorSelection,
     createDisabled,
-    formDisabled,
     isSubmissionCancelled,
     modalData,
     cardProps
   } = input
-  return useCallback(
-    async (launchTeam = false): Promise<void> => {
-      const agent = launchTeam ? team?.coordinator.agent : quickAgent
-      if (
-        launchTeam ? formDisabled || !teamCoordinatorSelection?.ready || !agent : createDisabled
-      ) {
-        return
-      }
-      await submitQuick(agent ?? null, {
-        // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
-        setupOnly: agent === null,
-        ...(launchTeam ? { launchProjectTeam: true as const } : {}),
-        ...(teamSelectionForSubmit ? { agentTeamSetting: teamSelectionForSubmit } : {}),
-        ...(launchTeam ? { agentTeamSelection: teamSelection } : {}),
-        launchChoice: launchTeam ? teamCoordinatorSelection?.choice : launchChoice,
-        onLegacyPreparationFailure: (error) => {
-          if (isSubmissionCancelled()) {
-            return
-          }
-          const snapshot = {
-            ...modalData,
-            prefilledName: cardProps.name,
-            initialRepoId: cardProps.repoId,
-            initialBaseBranch: cardProps.baseBranch,
-            initialWorkspaceTarget:
-              cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
-                ? {
-                    projectId: cardProps.selectedProjectId,
-                    hostId: cardProps.selectedRepoExecutionHostId,
-                    projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-                  }
-                : modalData.initialWorkspaceTarget,
-            linkedWorkItem: cardProps.linkedWorkItem,
-            recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
-          }
-          showWorkspaceCreateRecovery(error, snapshot, isSubmissionCancelled)
-        },
-        ...(!launchTeam
-          ? quickWorkspacePickerInputs(pickerDraft, pickerEntry, launchExecutionHostId)
-          : {})
-      })
-    },
-    [
-      submitQuick,
-      quickAgent,
-      quickAgentPick,
-      pickerDraft,
-      pickerEntry,
-      launchChoice,
-      launchExecutionHostId,
-      team,
-      teamSelection,
-      teamSelectionForSubmit,
-      teamCoordinatorSelection,
-      createDisabled,
-      formDisabled,
-      isSubmissionCancelled,
-      modalData,
-      cardProps
-    ]
-  )
+  return useCallback(async (): Promise<void> => {
+    if (createDisabled) {
+      return
+    }
+    const agent = launchTeam ? (team?.coordinator.agent ?? null) : quickAgent
+    await submitQuick(agent ?? null, {
+      // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
+      setupOnly: agent === null,
+      ...(launchTeam ? { launchProjectTeam: true as const } : {}),
+      ...(teamSelectionForSubmit ? { agentTeamSetting: teamSelectionForSubmit } : {}),
+      ...(launchTeam ? { agentTeamSelection: teamSelection } : {}),
+      launchChoice: launchTeam ? teamCoordinatorSelection?.choice : launchChoice,
+      onLegacyPreparationFailure: (error) => {
+        if (isSubmissionCancelled()) {
+          return
+        }
+        const snapshot = {
+          ...modalData,
+          prefilledName: cardProps.name,
+          initialRepoId: cardProps.repoId,
+          initialBaseBranch: cardProps.baseBranch,
+          initialWorkspaceTarget:
+            cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
+              ? {
+                  projectId: cardProps.selectedProjectId,
+                  hostId: cardProps.selectedRepoExecutionHostId,
+                  projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
+                }
+              : modalData.initialWorkspaceTarget,
+          linkedWorkItem: cardProps.linkedWorkItem,
+          recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
+        }
+        showWorkspaceCreateRecovery(error, snapshot, isSubmissionCancelled)
+      },
+      ...(!launchTeam
+        ? quickWorkspacePickerInputs(pickerDraft, pickerEntry, launchExecutionHostId)
+        : {})
+    })
+  }, [
+    submitQuick,
+    quickAgent,
+    quickAgentPick,
+    pickerDraft,
+    pickerEntry,
+    launchChoice,
+    launchExecutionHostId,
+    launchTeam,
+    team,
+    teamSelection,
+    teamSelectionForSubmit,
+    teamCoordinatorSelection,
+    createDisabled,
+    isSubmissionCancelled,
+    modalData,
+    cardProps
+  ])
 }

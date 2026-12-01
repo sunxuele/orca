@@ -1,5 +1,5 @@
 import React from 'react'
-import { LoaderCircle, Users } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
@@ -14,7 +14,6 @@ type NewWorkspaceComposerFooterProps = Pick<
   | 'createMultiple'
   | 'onCreateMultipleChange'
   | 'onCreate'
-  | 'teamCreate'
   | 'teamSelect'
   | 'createDisabled'
   | 'creating'
@@ -29,7 +28,6 @@ export function NewWorkspaceComposerFooter({
   createMultiple = false,
   onCreateMultipleChange,
   onCreate,
-  teamCreate,
   teamSelect,
   createDisabled,
   creating,
@@ -80,18 +78,6 @@ export function NewWorkspaceComposerFooter({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {teamCreate && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={teamCreate.onSelect}
-              disabled={teamCreate.disabled}
-            >
-              <Users />
-              {t('project.agentTeam.title', 'Agent team')}
-            </Button>
-          )}
           <Button
             onClick={() => void onCreate()}
             disabled={createDisabled}

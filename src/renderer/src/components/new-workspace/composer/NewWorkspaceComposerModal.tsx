@@ -213,7 +213,6 @@ function QuickTabBody({
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const createDisabled = formDisabled || !launchSelection.ready
   const selectedProjectOption = cardProps.projectOptions.find(
     (option) => option.id === cardProps.selectedProjectId
   )
@@ -241,6 +240,11 @@ function QuickTabBody({
     !isFolderWorkspaceTarget
   )
   const teamsSupported = useHostAgentTeamTemplates(teamHostId)
+  // A resolved team, inherited or picked, starts its coordinator; no team keeps the ordinary create.
+  const launchTeam = teamsSupported && (team !== null || teamSelection.mode === 'template')
+  const createDisabled =
+    formDisabled ||
+    (launchTeam ? !team || !teamCoordinatorSelection?.ready : !launchSelection.ready)
 
   const handleQuickAgentChange = useCallback(
     (
@@ -263,12 +267,12 @@ function QuickTabBody({
     pickerEntry: quickAgentPick.entry,
     launchChoice: launchSelection.choice,
     launchExecutionHostId: launchSelection.choice?.executionHostId,
+    launchTeam,
     team,
     teamSelection,
     teamSelectionForSubmit,
     teamCoordinatorSelection,
     createDisabled,
-    formDisabled,
     isSubmissionCancelled,
     modalData,
     cardProps
@@ -385,14 +389,6 @@ function QuickTabBody({
               disabled={formDisabled}
             />
           )
-        }
-        teamCreate={
-          !team || !teamsSupported
-            ? undefined
-            : {
-                disabled: formDisabled || !teamCoordinatorSelection?.ready,
-                onSelect: () => void handleCreate(true)
-              }
         }
         onAddProjectOverride={handleOpenAddProject}
         onAddProjectEntryRequest={handleOpenAddProjectEntryRequest}

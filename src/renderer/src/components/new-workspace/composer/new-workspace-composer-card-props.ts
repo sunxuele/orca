@@ -120,7 +120,6 @@ export type NewWorkspaceComposerCardProps = {
   projectError: string | null
   creating: boolean
   onCreate: () => void
-  teamCreate?: { disabled: boolean; onSelect: () => void }
   teamSelect?: React.ReactNode
   note: string
   onNoteChange: (value: string) => void
