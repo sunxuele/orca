@@ -63,21 +63,27 @@ async function executeTeam(operation: TeamOperationInput, ctx: RpcContext) {
           plan.steps.some((step) => step.taskId === dispatch?.task_id)) &&
         (!operation.planId || plan.id === operation.planId)
     )
-    for (const plan of plans) {
-      await reconcileTeam(db, plan)
-      if (plan.sessionId === caller.sessionId) {
-        await advanceTeam(plan, ctx)
+    if (plans.some((plan) => plan.sessionId === caller.sessionId)) {
+      await advanceCoordinatorPlans(caller.sessionId, ctx)
+    } else {
+      for (const plan of plans) {
+        await reconcileTeam(db, plan)
       }
     }
-    const owned = plans.filter((plan) => plan.sessionId === caller.sessionId)
-    return { plans, conversations: teamConversations(db, owned) }
+    // Scheduling writes fresh revisions, so return the state inspect observed after it settled.
+    const current = readTeamPlans(db).filter(
+      (plan) =>
+        (plan.sessionId === caller.sessionId ||
+          plan.steps.some((step) => step.taskId === dispatch?.task_id)) &&
+        (!operation.planId || plan.id === operation.planId)
+    )
+    const owned = current.filter((plan) => plan.sessionId === caller.sessionId)
+    return { plans: current, conversations: teamConversations(db, owned) }
   }
   const fingerprint = JSON.stringify(operation)
   const replay = replayTeamRequest(db, operation.requestId, caller.sessionId, fingerprint)
   if (replay !== undefined) {
-    for (const plan of readTeamPlans(db, caller.sessionId)) {
-      await advanceTeam(plan, ctx)
-    }
+    await advanceCoordinatorPlans(caller.sessionId, ctx)
     return replay
   }
   if (operation.operation === 'report') {
@@ -93,7 +99,7 @@ async function executeTeam(operation: TeamOperationInput, ctx: RpcContext) {
     })
   )
   db.sessionWorkersListener?.(plan.sessionId)
-  await advanceTeam(plan, ctx)
+  await advanceCoordinatorPlans(plan.sessionId, ctx)
   return { planId: plan.id }
 }
 
@@ -121,17 +127,41 @@ function requireCoordinatorTeam(
   })
 }
 
-async function advanceTeam(plan: TeamPlan, ctx: RpcContext) {
+/** Stop closed plans, then cover shared capacity again after every start or failure. */
+async function advanceCoordinatorPlans(sessionId: string, ctx: RpcContext) {
   const db = ctx.runtime.getOrchestrationDb()
-  if (plan.status === 'cancelled') {
+  for (const plan of readTeamPlans(db, sessionId)) {
+    if (plan.status === 'active') {
+      // A lost worker must free shared capacity before other plans are scheduled.
+      await reconcileTeam(db, plan)
+      continue
+    }
+    if (plan.status !== 'cancelled') {
+      continue
+    }
     for (const step of plan.steps) {
       const dispatch = getActiveDispatchForTask(db, step.taskId)
-      if (dispatch) {
+      if (!dispatch) {
+        continue
+      }
+      try {
         await stopWorkerAndHelpers(ctx.runtime, dispatch.id, undefined)
+      } catch (error) {
+        // A kept-open terminal must not block unrelated plans; its live dispatch keeps the slot.
+        console.warn('[team] cancelled plan worker stop deferred', plan.id, dispatch.id, error)
       }
     }
-  } else {
-    await scheduleTeam(plan, ctx)
+    // Reconciliation frees only dispatches this stop settled; still-active ones stay counted.
+    await reconcileTeam(db, plan)
+  }
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const plan of readTeamPlans(db, sessionId)) {
+      if (plan.status === 'active' && (await scheduleTeam(plan, ctx))) {
+        changed = true
+      }
+    }
   }
 }
 
@@ -166,7 +196,36 @@ async function reportTeam(
   db.workerDockSources.changedDispatch(result.dispatchId)
   db.workerTerminalAutoReleaseListener?.()
   ctx.runtime.notifyMessageArrived(result.recipient, 'status')
+  try {
+    await advanceCoordinatorPlans(
+      result.sessionId,
+      await coordinatorContext(ctx.runtime, result.sessionId)
+    )
+  } catch (error) {
+    // The report is already durable; a later inspect retries the freed capacity.
+    console.warn('[team] scheduling after report deferred', result.sessionId, error)
+  }
   return { planId: result.planId, status: result.status }
+}
+
+/** Scheduling always launches as the plan's coordinator, never as the worker that reported. */
+async function coordinatorContext(
+  runtime: OrcaRuntimeService,
+  claimed: string
+): Promise<RpcContext> {
+  const { sessionId, record } = await readActingSessionRecord(
+    runtime,
+    claimed,
+    'orchestration.team'
+  )
+  return {
+    runtime,
+    orchestrationCaller: {
+      ...resolveOrcaSessionParty(sessionId, runtime.getOrchestrationDb()),
+      sessionId,
+      workspaceId: record.location.workspaceId
+    }
+  }
 }
 
 /** 启动后恢复已持久化的计划，启动中断交由任务记录判定。 */
@@ -188,23 +247,9 @@ export function recoverTeamsSoon(
 }
 
 async function recoverTeam(runtime: OrcaRuntimeService, plan: TeamPlan, current: () => boolean) {
-  const { sessionId, record } = await readActingSessionRecord(
-    runtime,
-    plan.sessionId,
-    'orchestration.team'
-  )
+  const coordinator = await coordinatorContext(runtime, plan.sessionId)
   if (!current()) {
     return
   }
-  await callTeam(
-    { operation: 'inspect', planId: plan.id },
-    {
-      runtime,
-      orchestrationCaller: {
-        ...resolveOrcaSessionParty(sessionId, runtime.getOrchestrationDb()),
-        sessionId,
-        workspaceId: record.location.workspaceId
-      }
-    }
-  )
+  await callTeam({ operation: 'inspect', planId: plan.id }, coordinator)
 }

@@ -5,7 +5,7 @@ import type { WorkerFollowUp } from '../../rpc/methods/orchestration/worker/foll
 import { getActiveDispatchForTask } from '../db/dispatch-context/task-dispatch-reconciliation'
 import { keepPaneOpen } from '../db/worker-terminal/worker-bound-terminals'
 import { withTeamAuthority, sessionCaller } from './team-authority'
-import { writeTeamPlan, type TeamPlan } from './team-store'
+import { readTeamPlans, writeTeamPlan, type TeamPlan } from './team-store'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { selectedTeamFollowUp } from './team-conversation'
 import { pinTeamReuseStep, resolveImplicitTeamReuse, resolveStoredTeamReuse } from './team-reuse'
@@ -28,19 +28,25 @@ export async function reconcileTeam(db: OrchestrationDb, plan: TeamPlan) {
   }
 }
 
-export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext) {
+export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext): Promise<boolean> {
   if (plan.status !== 'active') {
-    return
+    return false
   }
   const db = ctx.runtime.getOrchestrationDb()
+  const sessionPlans = [
+    plan,
+    ...readTeamPlans(db, plan.sessionId).filter((row) => row.id !== plan.id)
+  ]
+  let changed = false
   for (const step of plan.steps) {
-    if (!teamStepCanStart(plan, step)) {
+    if (!teamStepCanStart(sessionPlans, plan, step)) {
       continue
     }
     const member = plan.team.workers.find((row) => row.id === step.memberId)!
     try {
       const followUp = await teamReuseFollowUp(plan, step, ctx)
       step.status = 'running'
+      changed = true
       await writeTeamPlan(db, plan, 'start')
       if (
         !followUp &&
@@ -96,9 +102,11 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext) {
     } catch (error) {
       step.status = 'failed'
       step.error = error instanceof Error ? error.message : String(error)
+      changed = true
       await writeTeamPlan(db, plan, 'start-failed')
     }
   }
+  return changed
 }
 
 /** A same-plan dependency selects its attempt only now, once that dependency is accepted. */

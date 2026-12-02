@@ -25,9 +25,6 @@ export function createTeamPlan(
   if (db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)) {
     throw new Error('Workers cannot create team plans')
   }
-  if (readTeamPlans(db, caller.sessionId).some((plan) => plan.status === 'active')) {
-    throw new Error('Finish or cancel the current plan before submitting another')
-  }
   const steps = orderedTeamSteps(operation.steps)
   for (const step of steps) {
     validateTeamReuseRequest(step, { samePlanStep: true })

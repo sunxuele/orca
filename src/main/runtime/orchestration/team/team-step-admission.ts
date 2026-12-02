@@ -16,8 +16,15 @@ export function teamMemberParallelLimit(member: TeamWorker | undefined): number 
   )
 }
 
-/** Read the plan's current statuses on every call, so a failed launch frees its member slot at once. */
-export function teamStepCanStart(plan: TeamPlan, step: TeamStep): boolean {
+/**
+ * Every open plan of one coordinator session shares each member's limit; other sessions never count.
+ * A cancelled plan's worker still occupies its slot until reconciliation proves the dispatch settled.
+ */
+export function teamStepCanStart(
+  plans: readonly TeamPlan[],
+  plan: TeamPlan,
+  step: TeamStep
+): boolean {
   if (plan.status !== 'active' || step.status !== 'pending') {
     return false
   }
@@ -26,9 +33,10 @@ export function teamStepCanStart(plan: TeamPlan, step: TeamStep): boolean {
   ) {
     return false
   }
-  const running = plan.steps.filter(
-    (row) => row.memberId === step.memberId && row.status === 'running'
-  ).length
+  const running = plans
+    .filter((row) => row.status !== 'completed' && row.sessionId === plan.sessionId)
+    .flatMap((row) => row.steps)
+    .filter((row) => row.memberId === step.memberId && row.status === 'running').length
   return (
     running < teamMemberParallelLimit(plan.team.workers.find((row) => row.id === step.memberId))
   )
