@@ -81,6 +81,20 @@ export function installTeamStore(db: OrchestrationDb) {
     CREATE INDEX IF NOT EXISTS team_plans_session ON team_plans(session_id);
     CREATE TABLE IF NOT EXISTS team_tasks (task_id TEXT PRIMARY KEY, plan_id TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS team_requests (request_id TEXT PRIMARY KEY, owner TEXT NOT NULL, fingerprint TEXT NOT NULL, response TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS team_worker_recoveries (
+      dispatch_id TEXT PRIMARY KEY,
+      plan_id TEXT NOT NULL,
+      step_key TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      failure_key TEXT NOT NULL,
+      generation INTEGER NOT NULL,
+      fence TEXT,
+      stage TEXT NOT NULL CHECK(stage IN ('retry', 'retry_sent', 'fresh', 'done')),
+      fresh_task_id TEXT,
+      due_at INTEGER,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS team_worker_recoveries_fresh ON team_worker_recoveries(fresh_task_id);
     CREATE TABLE IF NOT EXISTS team_events (id INTEGER PRIMARY KEY, plan_id TEXT NOT NULL, revision INTEGER NOT NULL, event TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`)
   initialized.add(db)
 }

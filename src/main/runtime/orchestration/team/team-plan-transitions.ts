@@ -80,14 +80,15 @@ function createStepTask(
   db: OrchestrationDb,
   plan: TeamPlan,
   step: TeamPlan['steps'][number],
-  parentId?: string
+  parentId?: string,
+  reworkReason?: string
 ) {
   registerTeamTask(db, step.taskId, plan.id)
   const member = plan.team.workers.find((row) => row.id === step.memberId)!
-  const context = step.dependsOn.map((key) => {
-    const dependency = plan.steps.find((row) => row.key === key)!
-    return { key, report: dependency.report }
-  })
+  const dependencies = step.dependsOn.map((key) => ({
+    key,
+    taskId: plan.steps.find((row) => row.key === key)!.taskId
+  }))
   db.createTask({
     id: step.taskId,
     runId: plan.runId,
@@ -98,10 +99,10 @@ function createStepTask(
       objective: step.objective,
       responsibility: member.responsibility,
       acceptance: step.acceptance,
-      context,
+      ...(dependencies.length ? { dependencies } : {}),
+      ...(reworkReason ? { reworkReason } : {}),
       teamPlanId: plan.id,
       memberId: member.id,
-      review: step.review,
       report: {
         command: 'orca orchestration team --spec-file <file> --json',
         body: {
@@ -138,7 +139,8 @@ export function requireCoordinatorPlan(
 export function changeTeamPlan(
   operation: Exclude<TeamOperationInput, { operation: 'plan' | 'inspect' | 'report' }>,
   plan: TeamPlan,
-  db: OrchestrationDb
+  db: OrchestrationDb,
+  carriedReworkReason?: string
 ) {
   if (operation.operation === 'cancel') {
     plan.status = 'cancelled'
@@ -184,7 +186,12 @@ export function changeTeamPlan(
   const execution = operation.execution ?? 'auto'
   const reuse =
     execution === 'reuse' ? resolveTeamReuseSelection(db, plan, step, operation) : undefined
-  resetTeamSteps(db, plan, step.key)
+  resetTeamSteps(
+    db,
+    plan,
+    step.key,
+    carriedReworkReason ?? (operation.operation === 'review' ? operation.reason : undefined)
+  )
   step.execution = execution
   if (reuse) {
     pinTeamReuseStep(step, reuse)
@@ -196,7 +203,7 @@ export function changeTeamPlan(
 }
 
 /** 重跑会同时废弃所有下游验收，保留每次执行的任务和结果。 */
-function resetTeamSteps(db: OrchestrationDb, plan: TeamPlan, key: string) {
+function resetTeamSteps(db: OrchestrationDb, plan: TeamPlan, key: string, reworkReason?: string) {
   const affected = new Set([key])
   for (const step of plan.steps) {
     if (step.dependsOn.some((dependency) => affected.has(dependency))) {
@@ -223,7 +230,8 @@ function resetTeamSteps(db: OrchestrationDb, plan: TeamPlan, key: string) {
     if (step.reusePlanId === plan.id) {
       delete step.reuseDispatchId
     }
-    createStepTask(db, plan, step, previous)
+    // Only the reviewed step carries this attempt's rework opinion; downstream resets stay self-contained.
+    createStepTask(db, plan, step, previous, step.key === key ? reworkReason : undefined)
   }
   plan.status = 'active'
   delete plan.summary

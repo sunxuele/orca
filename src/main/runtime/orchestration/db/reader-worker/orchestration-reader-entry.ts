@@ -115,7 +115,8 @@ function runWrite(db: OrchestrationDb, write: OrchestrationTeamWrite): unknown {
         write.operation,
         write.caller,
         write.planTeam,
-        write.fingerprint
+        write.fingerprint,
+        write.carriedReworkReason
       )
     case 'report':
       return runTeamReportInWorker(

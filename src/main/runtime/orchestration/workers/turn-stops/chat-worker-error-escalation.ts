@@ -7,6 +7,7 @@ import type { StructuredAgentSessionRequestFailure } from '../../../../native-ch
 import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { isSenderOwnRejection } from './chat-worker-error-words'
+import type { ChatRequestError } from './chat-worker-error-words'
 import { readChatRequestError } from './chat-request-error-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
@@ -56,7 +57,13 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
 export async function escalateChatWorkerError(
   request: StructuredAgentSessionRequestFailure,
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  onRequestError?: (event: {
+    dispatch: DispatchContextRow
+    from: string
+    error: ChatRequestError
+    request: StructuredAgentSessionRequestFailure
+  }) => void
 ): Promise<void> {
   try {
     const db = deps.getDb()
@@ -115,6 +122,11 @@ export async function escalateChatWorkerError(
         },
         deps
       )
+      try {
+        onRequestError?.({ dispatch: current, from, error, request })
+      } catch (error) {
+        console.warn('[orchestration] chat worker error follow-up failed', request.sessionId, error)
+      }
     }
   } catch (error) {
     console.warn('[orchestration] chat worker error escalation failed', request.sessionId, error)

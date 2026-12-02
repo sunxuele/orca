@@ -61,14 +61,7 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext): Promise<boo
       ) {
         throw new Error('This member cannot start a structured chat on the project execution host')
       }
-      const context = step.dependsOn.map((key) => ({
-        key,
-        report: plan.steps.find((row) => row.key === key)?.report
-      }))
-      const task = db.getTask(step.taskId)!
-      db.db
-        .prepare('UPDATE tasks SET spec = ? WHERE id = ?')
-        .run(`${task.spec}\nAccepted dependency results:\n${JSON.stringify(context)}`, step.taskId)
+      // Delivery reads accepted dependency conclusions from the plan; the Task record stays untouched.
       const launchContext = { ...ctx, orchestrationMutation: undefined }
       await withTeamAuthority(launchContext, () =>
         startWorker(

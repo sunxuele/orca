@@ -28,11 +28,9 @@ import { teamConversations } from './team-conversation'
 
 const queues = new WeakMap<OrchestrationDb, Promise<unknown>>()
 
-/** 同一数据库的团队命令串行执行，避免验收和重跑同时改变依赖。 */
-export async function callTeam(operation: TeamOperationInput, ctx: RpcContext) {
-  const db = ctx.runtime.getOrchestrationDb()
+export async function runQueuedTeam<T>(db: OrchestrationDb, run: () => Promise<T>): Promise<T> {
   const previous = queues.get(db) ?? Promise.resolve()
-  const next = previous.catch(() => undefined).then(() => executeTeam(operation, ctx))
+  const next = previous.catch(() => undefined).then(run)
   queues.set(db, next)
   try {
     return await next
@@ -43,7 +41,17 @@ export async function callTeam(operation: TeamOperationInput, ctx: RpcContext) {
   }
 }
 
-async function executeTeam(operation: TeamOperationInput, ctx: RpcContext) {
+/** 同一数据库的团队命令串行执行，避免验收和重跑同时改变依赖。 */
+export async function callTeam(operation: TeamOperationInput, ctx: RpcContext) {
+  const db = ctx.runtime.getOrchestrationDb()
+  return runQueuedTeam(db, () => executeTeamOperation(operation, ctx))
+}
+
+export async function executeTeamOperation(
+  operation: TeamOperationInput,
+  ctx: RpcContext,
+  options: { carriedReworkReason?: string } = {}
+) {
   const caller = sessionCaller(ctx)
   const db = ctx.runtime.getOrchestrationDb()
   let planTeam: RepoAgentTeam | null = null
@@ -95,7 +103,8 @@ async function executeTeam(operation: TeamOperationInput, ctx: RpcContext) {
       operation,
       caller,
       planTeam,
-      fingerprint
+      fingerprint,
+      ...(options.carriedReworkReason ? { carriedReworkReason: options.carriedReworkReason } : {})
     })
   )
   db.sessionWorkersListener?.(plan.sessionId)
@@ -199,7 +208,7 @@ async function reportTeam(
   try {
     await advanceCoordinatorPlans(
       result.sessionId,
-      await coordinatorContext(ctx.runtime, result.sessionId)
+      await teamCoordinatorContext(ctx.runtime, result.sessionId)
     )
   } catch (error) {
     // The report is already durable; a later inspect retries the freed capacity.
@@ -209,7 +218,7 @@ async function reportTeam(
 }
 
 /** Scheduling always launches as the plan's coordinator, never as the worker that reported. */
-async function coordinatorContext(
+export async function teamCoordinatorContext(
   runtime: OrcaRuntimeService,
   claimed: string
 ): Promise<RpcContext> {
@@ -247,7 +256,7 @@ export function recoverTeamsSoon(
 }
 
 async function recoverTeam(runtime: OrcaRuntimeService, plan: TeamPlan, current: () => boolean) {
-  const coordinator = await coordinatorContext(runtime, plan.sessionId)
+  const coordinator = await teamCoordinatorContext(runtime, plan.sessionId)
   if (!current()) {
     return
   }

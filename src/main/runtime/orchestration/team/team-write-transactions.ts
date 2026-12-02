@@ -18,7 +18,8 @@ export function runTeamCommandInWorker(
   operation: TeamOperationInput,
   caller: OrchestrationSessionCaller,
   planTeam: RepoAgentTeam | null,
-  fingerprint: string
+  fingerprint: string,
+  carriedReworkReason?: string
 ): TeamCommandResult {
   if (operation.operation === 'inspect' || operation.operation === 'report') {
     throw new Error(`${operation.operation} is not a team command write`)
@@ -29,7 +30,7 @@ export function runTeamCommandInWorker(
         ? createTeamPlan(operation, db, caller, planTeam!)
         : requireCoordinatorPlan(operation, db, caller)
     if (operation.operation !== 'plan') {
-      changeTeamPlan(operation, current, db)
+      changeTeamPlan(operation, current, db, carriedReworkReason)
     }
     writeTeamPlanInWorker(db, current, operation.operation)
     rememberTeamRequest(db, operation.requestId, caller.sessionId, fingerprint, {

@@ -12,6 +12,7 @@ import {
 } from '../../../../../../orchestration/addressing/orchestration-party'
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { teamPlanForTask } from '../../../../../../orchestration/team/team-store'
+import { teamStepPreamble } from '../../../../../../orchestration/team/team-dispatch-prompt'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
@@ -57,28 +58,42 @@ export async function deliverWorkerDispatchPreamble(args: {
     : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
   const team = teamPlanForTask(args.db, args.taskId)
   const cli = runtime.getTerminalOrchestrationCliCommand(terminalHandle)
-  const preamble = team
-    ? `Orca team step ${args.taskId}\n\n${args.taskSpec}\n\nRun ${args.devMode ? 'orca-dev' : (cli ?? 'orca')} orchestration team --spec-file <UTF-8 JSON file> --json. Use a new UUID for requestId and the assigned task ID. An empty artifacts array is valid.`
-    : buildDispatchPreamble({
-        // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
-        canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+  const command = args.devMode ? 'orca-dev' : (cli ?? 'orca')
+  const teamPreamble = team
+    ? teamStepPreamble({
+        db: args.db,
         taskId: args.taskId,
         dispatchId: args.dispatchId,
         taskSpec: args.taskSpec,
-        coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
-        coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
-        // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
-        workerHandle:
-          structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
-            ? formatOrcaSessionAddress(canonicalOrcaSessionId(structuredSession.identity.sessionId))
-            : chat
-              ? formatOrcaSessionAddress(chat)
-              : terminalHandle,
-        devMode: args.devMode,
-        cliCommand: cli,
-        unreadMail:
-          args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+        cli: command
       })
+    : undefined
+  const preamble =
+    teamPreamble ??
+    (team
+      ? `Orca team step ${args.taskId}\n\n${args.taskSpec}\n\nRun ${command} orchestration team --spec-file <UTF-8 JSON file> --json. Use a new UUID for requestId and the assigned task ID. An empty artifacts array is valid.`
+      : buildDispatchPreamble({
+          // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
+          canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+          taskId: args.taskId,
+          dispatchId: args.dispatchId,
+          taskSpec: args.taskSpec,
+          coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
+          coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
+          // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
+          workerHandle:
+            structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
+              ? formatOrcaSessionAddress(
+                  canonicalOrcaSessionId(structuredSession.identity.sessionId)
+                )
+              : chat
+                ? formatOrcaSessionAddress(chat)
+                : terminalHandle,
+          devMode: args.devMode,
+          cliCommand: cli,
+          unreadMail:
+            args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+        }))
   if (chat) {
     const dispatch = args.db.getDispatchContextById(args.dispatchId)
     if (!dispatch) {

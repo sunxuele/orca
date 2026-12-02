@@ -21,6 +21,8 @@ export type OrchestrationTeamWrite =
       caller: OrchestrationSessionCaller
       planTeam: RepoAgentTeam | null
       fingerprint: string
+      /** Recovery keeps the rework opinion that created the sealed attempt. */
+      carriedReworkReason?: string
     }
   | {
       op: 'report'
