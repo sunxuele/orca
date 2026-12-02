@@ -22,6 +22,8 @@ import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { agentTeamLaunchArgs } from '@/lib/agent-session/launch/agent-team-launch-args'
+import { resolveAgentTeam, savedAgentTeamSelection } from '@/lib/project-agent-team'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 
@@ -69,13 +71,7 @@ export async function loadEmptyWorkspaceDefaultChatDetection(worktreeId: string)
   ).catch(() => undefined)
 }
 
-/** Open the configured default chat for an empty workspace; null or host decline seeds a shell, never an unrequested agent TUI. */
-export function openDefaultAgentChatInEmptyWorkspace(
-  worktreeId: string,
-  seedShell: () => boolean,
-  initialCwd?: string
-): { primaryTabId: string | null } | null {
-  const state = useAppStore.getState()
+function planHostDefaultChat(state: AppState, worktreeId: string, initialCwd?: string) {
   const host = defaultChatHost(state, worktreeId)
   if (!host) {
     return null
@@ -91,24 +87,55 @@ export function openDefaultAgentChatInEmptyWorkspace(
     return null
   }
   // No user gesture: opening this empty workspace is the one action this chat serves.
-  const agentSessionLaunchPlan = planAgentSessionLaunch(state, {
+  const plan = planAgentSessionLaunch(state, {
     requestId: createNonSecureContextUuid(),
     agent,
     workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
     tuiCustomization: { cwd: initialCwd }
   })
   // Why: an agent that can only open as a TUI here would replace the shell with a process nobody asked for.
-  if (agentSessionLaunchPlan.route === 'terminal-tui') {
+  return plan.route === 'terminal-tui' ? null : plan
+}
+
+/** Open the configured default chat for an empty workspace; null or host decline seeds a shell, never an unrequested agent TUI. */
+export function openDefaultAgentChatInEmptyWorkspace(
+  worktreeId: string,
+  seedShell: () => boolean,
+  initialCwd?: string
+): { primaryTabId: string | null } | null {
+  const state = useAppStore.getState()
+  const agentTeam = savedAgentTeamSelection(state, worktreeId)
+  const team = resolveAgentTeam(state, worktreeId, agentTeam)
+  const launchArgs = {
+    worktreeId,
+    initialCwd,
+    launchSource: 'unknown' as const,
+    pendingActivationSpawn: true,
+    onStructuredHostDeclined: () => ({ opened: seedShell() })
+  }
+  if (team) {
+    const result = launchAgentInNewTabWithOutcome({
+      ...launchArgs,
+      ...agentTeamLaunchArgs({ team, worktreeId }),
+      requestId: createNonSecureContextUuid(),
+      agent: team.coordinator.agent,
+      agentTeam
+    })
+    if (result && !('refused' in result)) {
+      return {
+        primaryTabId: result.surface.kind === 'host-published' ? null : result.surface.tabId
+      }
+    }
+  }
+
+  const agentSessionLaunchPlan = planHostDefaultChat(state, worktreeId, initialCwd)
+  if (!agentSessionLaunchPlan) {
     return null
   }
   const result = launchAgentInNewTabWithOutcome({
-    agent,
-    worktreeId,
-    initialCwd,
-    launchSource: 'unknown',
-    agentSessionLaunchPlan,
-    pendingActivationSpawn: true,
-    onStructuredHostDeclined: () => ({ opened: seedShell() })
+    ...launchArgs,
+    agent: agentSessionLaunchPlan.agent,
+    agentSessionLaunchPlan
   })
   if (!result || 'refused' in result) {
     return null
