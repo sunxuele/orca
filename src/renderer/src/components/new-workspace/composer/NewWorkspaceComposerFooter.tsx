@@ -14,7 +14,6 @@ type NewWorkspaceComposerFooterProps = Pick<
   | 'createMultiple'
   | 'onCreateMultipleChange'
   | 'onCreate'
-  | 'teamSelect'
   | 'createDisabled'
   | 'creating'
   | 'primaryActionLabel'
@@ -28,7 +27,6 @@ export function NewWorkspaceComposerFooter({
   createMultiple = false,
   onCreateMultipleChange,
   onCreate,
-  teamSelect,
   createDisabled,
   creating,
   primaryActionLabel,
@@ -57,26 +55,23 @@ export function NewWorkspaceComposerFooter({
       <div
         className={cn(
           'flex items-center gap-3',
-          showCreateMultiple || teamSelect ? 'justify-between' : 'justify-end'
+          showCreateMultiple ? 'justify-between' : 'justify-end'
         )}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          {teamSelect}
-          {showCreateMultiple ? (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={createMultiple}
-              onClick={() => onCreateMultipleChange?.(!createMultiple)}
-              className="group flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <SwitchIndicator checked={createMultiple} />
-              <span className="text-muted-foreground transition-colors group-hover:text-foreground">
-                {t('auto.components.NewWorkspaceComposerCard.createMultiple', 'Create more')}
-              </span>
-            </button>
-          ) : null}
-        </div>
+        {showCreateMultiple ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={createMultiple}
+            onClick={() => onCreateMultipleChange?.(!createMultiple)}
+            className="group flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <SwitchIndicator checked={createMultiple} />
+            <span className="text-muted-foreground transition-colors group-hover:text-foreground">
+              {t('auto.components.NewWorkspaceComposerCard.createMultiple', 'Create more')}
+            </span>
+          </button>
+        ) : null}
         <div className="flex shrink-0 items-center gap-2">
           <Button
             onClick={() => void onCreate()}

@@ -3,6 +3,7 @@ import type {
   AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentComboboxSurfaceRows } from '@/components/agent/agent-combobox-surface-items'
+import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
 import type { ComposerAgentRows } from '@/hooks/composer-state/card-projection/composer-agent-rows-target'
 import type RepoCombobox from '@/components/repo/RepoCombobox'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -44,6 +45,8 @@ export type NewWorkspaceComposerCardProps = {
   quickAgent: TuiAgent | null
   agentSurfaceRows?: AgentComboboxSurfaceRows
   agentPickerDraft?: AgentPickerDraft
+  agentTeamChoices?: readonly AgentPickerChoice[]
+  agentTeamLabel?: string
   agentSetupDisabled?: boolean
   onQuickAgentChange: (
     agent: TuiAgent | null,
@@ -120,7 +123,6 @@ export type NewWorkspaceComposerCardProps = {
   projectError: string | null
   creating: boolean
   onCreate: () => void
-  teamSelect?: React.ReactNode
   note: string
   onNoteChange: (value: string) => void
   setupConfig: SetupConfig | null

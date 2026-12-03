@@ -13,6 +13,8 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'quickAgent'
   | 'agentSurfaceRows'
   | 'agentPickerDraft'
+  | 'agentTeamChoices'
+  | 'agentTeamLabel'
   | 'agentSetupDisabled'
   | 'onQuickAgentChange'
   | 'agentRows'
@@ -34,6 +36,8 @@ export function NewWorkspaceComposerAgentSection({
   quickAgent,
   agentSurfaceRows,
   agentPickerDraft,
+  agentTeamChoices,
+  agentTeamLabel,
   agentSetupDisabled,
   onQuickAgentChange,
   onOpenAgentSettings,
@@ -77,8 +81,10 @@ export function NewWorkspaceComposerAgentSection({
         </div>
         <AgentLaunchPicker
           model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
-          agent={quickAgent}
-          value={agentPickerDraft}
+          agent={agentTeamLabel ? null : quickAgent}
+          value={agentTeamLabel ? undefined : agentPickerDraft}
+          choices={agentTeamChoices}
+          triggerLabel={agentTeamLabel}
           cli={agentSurfaceRows?.selection.cli === true}
           setupDisabled={agentSetupDisabled}
           onTriggerEnter={createDisabled ? undefined : onCreate}

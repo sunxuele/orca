@@ -7,6 +7,7 @@ import { DirectWorkItemSetupDialog } from '../setup/DirectWorkItemSetupDialog'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Users } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
@@ -38,7 +39,6 @@ import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/works
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useNewWorkspaceAgentTeam } from './use-new-workspace-agent-team'
 import { useNewWorkspaceCreateAction } from './use-new-workspace-create-action'
-import { NewWorkspaceAgentTeamSelect } from './NewWorkspaceAgentTeamSelect'
 import { useHostAgentTeamTemplates } from '@/lib/agent-team-host-support'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -230,8 +230,9 @@ function QuickTabBody({
     templates,
     selection: teamSelection,
     team,
+    inheritLabel,
+    hasInheritedTeam,
     coordinatorSelection: teamCoordinatorSelection,
-    value: teamSelectionValue,
     onChange: teamSelectionChanged,
     setting: teamSelectionForSubmit
   } = useNewWorkspaceAgentTeam(
@@ -242,6 +243,26 @@ function QuickTabBody({
   const teamsSupported = useHostAgentTeamTemplates(teamHostId)
   // A resolved team, inherited or picked, starts its coordinator; no team keeps the ordinary create.
   const launchTeam = teamsSupported && (team !== null || teamSelection.mode === 'template')
+  const agentTeamChoices = templates.map((template) => ({
+    id: `team-template:${template.id}`,
+    label: template.name,
+    icon: <Users className="size-4" />,
+    onSelect: () => teamSelectionChanged({ mode: 'template', templateId: template.id })
+  }))
+  if (!isFolderWorkspaceTarget && (hasInheritedTeam || agentTeamChoices.length > 0)) {
+    agentTeamChoices.unshift({
+      id: 'inherit-project-team',
+      label: inheritLabel,
+      icon: <Users className="size-4" />,
+      onSelect: () => teamSelectionChanged({ mode: 'inherit' })
+    })
+  }
+  const agentTeamLabel = launchTeam
+    ? teamSelection.mode === 'template'
+      ? (templates.find((template) => template.id === teamSelection.templateId)?.name ??
+        t('project.agentTeam.deletedTemplate', 'Deleted template'))
+      : inheritLabel
+    : undefined
   const createDisabled =
     formDisabled ||
     (launchTeam ? !team || !teamCoordinatorSelection?.ready : !launchSelection.ready)
@@ -253,10 +274,11 @@ function QuickTabBody({
       draft?: AgentPickerDraft,
       entry?: AgentPickerEntry
     ) => {
+      teamSelectionChanged({ mode: 'none' })
       setQuickAgentOverride(agent)
       setQuickAgentPick({ agent, surface, draft, entry, contextKey: observation.contextKey })
     },
-    [observation.contextKey]
+    [observation.contextKey, teamSelectionChanged]
   )
 
   const handleCreate = useNewWorkspaceCreateAction({
@@ -353,6 +375,8 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
+        agentTeamChoices={teamsSupported ? agentTeamChoices : undefined}
+        agentTeamLabel={agentTeamLabel}
         agentSetupDisabled={
           observation.model.state !== 'settled' ||
           observation.model.pickerContext?.executionHostId !== 'local'
@@ -379,17 +403,6 @@ function QuickTabBody({
           setAgentSettingsOpen(true)
         }}
         onCreate={() => void handleCreate()}
-        teamSelect={
-          templates.length === 0 || !teamsSupported ? undefined : (
-            <NewWorkspaceAgentTeamSelect
-              templates={templates}
-              value={teamSelectionValue}
-              inheritAvailable={!isFolderWorkspaceTarget}
-              onChange={teamSelectionChanged}
-              disabled={formDisabled}
-            />
-          )
-        }
         onAddProjectOverride={handleOpenAddProject}
         onAddProjectEntryRequest={handleOpenAddProjectEntryRequest}
         onNestedDialogOpenChange={handleNestedDialogOpenChange}

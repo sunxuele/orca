@@ -81,12 +81,13 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     onPaneChange(next)
   }
   if (!pane) {
-    if (!props.selectAgentOnTab) {
+    if (!props.selectAgentOnTab && !props.choices?.length) {
       return null
     }
-    return props.choices?.length ? (
-      props.choices.map((choice) => (
-        <DropdownMenuItem key={choice.id} onSelect={choice.onSelect}>
+    const choices = [...(props.choices ?? []), ...(blankTerminal ? [blankTerminal] : [])]
+    return choices.length ? (
+      choices.map((choice) => (
+        <DropdownMenuItem key={choice.id} disabled={props.disabled} onSelect={choice.onSelect}>
           {choice.icon}
           {choice.label}
         </DropdownMenuItem>
