@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve, win32 } from 'node:path'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { addWorktree } from './worktree-add'
-import type { AddWorktreeResult } from '../worktree-operation-options'
+import type { AddWorktreeOptions, AddWorktreeResult } from '../worktree-operation-options'
 
 const LOW_SPACE_BYTES = 10 * 1024 * 1024 * 1024
 const COPY_TIMEOUT_MS = 2 * 60 * 60_000
@@ -19,11 +19,12 @@ export type RefsCowWorktreeRequest = {
   repoPath: string
   worktreePath: string
   branch: string
-  /** Set when the project runs Git inside WSL; CoW only supports native Windows checkouts. */
-  wslDistro?: string
+  baseBranch: string
+  refreshLocalBaseRef: boolean
+  options: AddWorktreeOptions
 }
 
-/** Create `branch` at the source checkout's HEAD and copy its whole working tree, uncommitted changes included. */
+/** 块克隆源工作目录，再按所选分支建立目标工作树。 */
 export async function addRefsCowWorktree(
   request: RefsCowWorktreeRequest
 ): Promise<AddWorktreeResult> {
@@ -38,9 +39,10 @@ export async function addRefsCowWorktree(
     request.repoPath,
     request.worktreePath,
     request.branch,
-    headOid,
-    false,
-    true
+    request.baseBranch,
+    request.refreshLocalBaseRef,
+    true,
+    request.options
   )
   try {
     await robocopyWorkingTree(request.repoPath, request.worktreePath, [
@@ -48,11 +50,7 @@ export async function addRefsCowWorktree(
       ...unityTempDirs,
       request.worktreePath
     ])
-    // Mixed reset fills the empty index from HEAD without touching the copied files.
-    await gitExecFileAsync(['reset', '-q'], {
-      cwd: request.worktreePath,
-      timeout: GIT_STEP_TIMEOUT_MS
-    })
+    await materializeRefsCowCheckout(request, headOid)
   } catch (error) {
     await rollbackRefsCowWorktree(request)
     throw error
@@ -60,21 +58,35 @@ export async function addRefsCowWorktree(
   return result
 }
 
-/** CoW copies the project's own checkout, so it cannot also narrow it or reuse another branch. */
-export function assertRefsCowCreateCompatible(args: {
-  sparse: boolean
-  existingBranch: boolean
-}): void {
-  if (args.sparse) {
+/** CoW 复制完整的工作目录，无法与稀疏检出组合。 */
+export function assertRefsCowCreateCompatible(sparse: boolean): void {
+  if (sparse) {
     throw new Error('ReFS CoW copy cannot be combined with sparse checkout.')
-  }
-  if (args.existingBranch) {
-    throw new Error('ReFS CoW copy always creates a new branch; it cannot reuse an existing one.')
   }
 }
 
+/** 以源提交建立索引，让 Git 更新差异并保留内容一致的块克隆文件。 */
+async function materializeRefsCowCheckout(request: RefsCowWorktreeRequest, sourceHead: string) {
+  const gitOptions = { cwd: request.worktreePath, timeout: GIT_STEP_TIMEOUT_MS }
+  const preservesSourceChanges =
+    !request.options.checkoutExistingBranch &&
+    !request.options.trackRemoteBranch &&
+    (await readHeadOid(request.worktreePath)) === sourceHead
+  if (preservesSourceChanges) {
+    // Mixed reset fills the empty index from HEAD without touching the copied files.
+    await gitExecFileAsync(['reset', '-q'], gitOptions)
+    return
+  }
+
+  await gitExecFileAsync(['read-tree', sourceHead], gitOptions)
+  // 刷新未改动文件的索引缓存，避免 Git 重写已经块克隆的内容。
+  await gitExecFileAsync(['status', '--porcelain', '--untracked-files=no'], gitOptions)
+  await gitExecFileAsync(['read-tree', '--reset', '-u', 'HEAD'], gitOptions)
+  await gitExecFileAsync(['clean', '-fd'], gitOptions)
+}
+
 async function assertRefsCowSupported(request: RefsCowWorktreeRequest): Promise<void> {
-  if (process.platform !== 'win32' || request.wslDistro) {
+  if (process.platform !== 'win32' || request.options.wslDistro) {
     throw new Error('ReFS CoW copy is only available for native Windows projects.')
   }
   const sourceDrive = driveLetterOf(request.repoPath)
@@ -242,6 +254,9 @@ async function rollbackRefsCowWorktree(request: RefsCowWorktreeRequest): Promise
     })
   } catch (error) {
     console.warn('addRefsCowWorktree: failed to remove partial worktree', error)
+  }
+  if (request.options.checkoutExistingBranch) {
+    return
   }
   try {
     await gitExecFileAsync(['branch', '-D', request.branch], { cwd: request.repoPath })

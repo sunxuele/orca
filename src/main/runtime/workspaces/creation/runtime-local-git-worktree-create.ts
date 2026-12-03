@@ -144,17 +144,15 @@ export async function createRuntimeLocalGitWorktree(args: {
   try {
     addResult = await args.timing.time('git_worktree_add', async () => {
       if (args.request.checkoutMode === 'refs-cow') {
-        assertRefsCowCreateCompatible({
-          sparse: sparseDirectories.length > 0,
-          existingBranch:
-            args.checkoutExistingBranch || args.request.branchIntent === 'open-existing-v2'
-        })
+        assertRefsCowCreateCompatible(sparseDirectories.length > 0)
         // The copy is the project's live state, so the prepared-checkout pool cannot serve it.
         return addRefsCowWorktree({
           repoPath: args.repo.path,
           worktreePath: args.worktreePath,
           branch: args.branchName,
-          wslDistro: args.localWorktreeGitOptions.wslDistro
+          baseBranch,
+          refreshLocalBaseRef: args.settings.refreshLocalBaseRefOnWorktreeCreate,
+          options: addOptions
         })
       }
       // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.

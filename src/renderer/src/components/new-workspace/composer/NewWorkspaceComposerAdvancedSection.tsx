@@ -293,7 +293,7 @@ export function NewWorkspaceComposerAdvancedSection({
               <p className="text-[11px] text-muted-foreground">
                 {t(
                   'auto.components.NewWorkspaceComposerCard.refsCowCopyHint',
-                  'Block-clones the project folder on its ReFS volume, starting from its current HEAD and including uncommitted changes. The selected base branch is ignored.'
+                  'Block-clones the project folder on its ReFS volume and checks out the selected branch. Only a new branch at the current HEAD copies uncommitted changes.'
                 )}
               </p>
             </div>

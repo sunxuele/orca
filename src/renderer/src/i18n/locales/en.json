@@ -3970,7 +3970,7 @@
         "cbb47ee0dc": "Only available for local Git projects.",
         "d861de981b": "Sparse checkout",
         "refsCowCopy": "ReFS CoW copy",
-        "refsCowCopyHint": "Block-clones the project folder on its ReFS volume, starting from its current HEAD and including uncommitted changes. The selected base branch is ignored.",
+        "refsCowCopyHint": "Block-clones the project folder on its ReFS volume and checks out the selected branch. Only a new branch at the current HEAD copies uncommitted changes.",
         "090cfedeb4": "Write a note",
         "f8728aa4f9": "Note",
         "0ee17638fe": "Workspace name",
