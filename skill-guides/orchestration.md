@@ -164,5 +164,6 @@ assignment does not prove its agent stopped.
 | Group messages                                                            | `references/messaging-and-gates.md`  |
 | A failed or unknown worker; retry, stop, reset                            | `references/recovery-and-cleanup.md` |
 | How a worker ends: settled, ended, destroyed                              | `references/worker-teardown.md`      |
+| Project team plans: parallel steps, reviews, rerun, conversation reuse    | `references/team-orchestration.md`   |
 | Several independent workers at once                                       | `references/parallel-start.md`       |
 | Custom argv or terminal layout                                            | `references/low-level-topology.md`   |
