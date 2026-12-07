@@ -66,7 +66,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const [paneAgent, setPaneAgent] = useState(agent)
   // A typed-in query opens on an agent's search instead.
   const [terminalPane, setTerminalPane] = useState(
-    () => Boolean(blankTerminal) && agent === null && !props.initialQuery
+    () =>
+      Boolean(blankTerminal) && (blankTerminal?.selected ?? agent === null) && !props.initialQuery
   )
   // A typed-in query seeds only the first pane; switching agents starts a clean search.
   const [switched, setSwitched] = useState(false)
@@ -136,6 +137,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         <AgentPickerBlankTerminalPane
           label={blankTerminal.label}
           disabled={props.disabled}
+          choices={props.choices}
           onClose={props.onClose}
         />
       ) : (

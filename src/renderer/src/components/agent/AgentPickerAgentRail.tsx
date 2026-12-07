@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useRef, type ComponentProps, type ReactNode } from 'react'
 import { Check, SquareTerminal } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { bindHorizontalWheelScroll } from '@/lib/horizontal-wheel-scroll'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
-import type { AgentPickerChoice } from './agent-picker-search-rows'
+import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']
@@ -163,38 +163,56 @@ function AgentPickerRailTab({
 export function AgentPickerBlankTerminalPane({
   label,
   disabled,
+  choices,
   onClose
 }: {
   label: string
   disabled?: boolean
+  choices?: readonly AgentPickerChoice[]
   onClose: () => void
 }) {
+  const choiceList = useRef<HTMLDivElement>(null)
+  const focusBlankTerminal = () =>
+    choiceList.current
+      ?.closest('[data-agent-launch-picker]')
+      ?.querySelector<HTMLElement>('[data-agent-picker-blank-terminal]')
+      ?.focus({ preventScroll: true })
   return (
-    <Command
-      ref={focusOnMount}
-      surface="inline"
-      density="model"
-      data-agent-picker-blank-terminal=""
-      // Why: the model rows' selection surface.
-      data-agent-launch-setup=""
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <CommandList className="scroll-py-0">
-        <CommandGroup>
-          <CommandItem
-            value="blank"
-            selection="palette"
-            disabled={disabled}
-            data-current
-            onSelect={onClose}
-          >
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            <span className="flex size-3.5 shrink-0 items-center justify-center">
-              <Check className="size-3.5 text-muted-foreground" />
-            </span>
-          </CommandItem>
-        </CommandGroup>
-      </CommandList>
-    </Command>
+    <>
+      <Command
+        ref={focusOnMount}
+        surface="inline"
+        density="model"
+        data-agent-picker-blank-terminal=""
+        // Why: the model rows' selection surface.
+        data-agent-launch-setup=""
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        <CommandList className="scroll-py-0">
+          <CommandGroup>
+            <CommandItem
+              value="blank"
+              selection="palette"
+              disabled={disabled}
+              data-current
+              onSelect={onClose}
+            >
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              <span className="flex size-3.5 shrink-0 items-center justify-center">
+                <Check className="size-3.5 text-muted-foreground" />
+              </span>
+            </CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </Command>
+      {choices?.length ? (
+        <AgentPickerChoiceRows
+          ref={choiceList}
+          choices={choices}
+          disabled={disabled}
+          onLeaveUp={focusBlankTerminal}
+        />
+      ) : null}
+    </>
   )
 }

@@ -15,6 +15,8 @@ export type AgentPickerChoice = {
   icon?: ReactNode
   /** Whether a search lists it; by default its label holds every typed word. */
   matches?: (query: string) => boolean
+  /** The form currently holds this non-agent choice. */
+  selected?: boolean
   isDefault?: boolean
   onSetDefault?: () => void
   onSelect: () => void

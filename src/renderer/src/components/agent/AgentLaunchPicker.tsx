@@ -256,7 +256,6 @@ export const AgentLaunchPicker = memo(
           ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
           : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? t('agentPicker.select', 'Select agent'))
-    const close = useCallback(() => setOpen(false), [setOpen])
     const tabbed = model.state === 'settled' && !setupDisabled
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
@@ -265,6 +264,7 @@ export const AgentLaunchPicker = memo(
           icon: <Terminal className="size-4" />,
           matches: agentPickerBlankTerminalMatches,
           isDefault: defaultAgent === 'blank',
+          selected: !triggerLabel && agent === null,
           onSetDefault: onSetDefault ? () => onSetDefault('blank') : undefined,
           onSelect: onSelectBlankTerminal
         }
@@ -373,7 +373,7 @@ export const AgentLaunchPicker = memo(
                 onSetDefault={onSetDefault}
                 onPaneChange={selectAgent}
                 onPick={pick}
-                onClose={close}
+                onClose={() => setOpen(false)}
                 choices={choices?.map(closing)}
                 blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
               />
