@@ -106,7 +106,7 @@ export type AgentMenuTeamLaunch = {
   launchTeam: AgentTeamSelection | null
 }
 
-/** One menu launch's team: a default inherit with no team launches ordinary; a vanished picked template refuses. */
+/** One menu launch's team: an explicit agent freezes no team; explicit team picks resolve or refuse. */
 export function resolveAgentMenuTeamLaunch(args: {
   state: ReturnType<typeof useAppStore.getState>
   worktreeId: string
@@ -118,7 +118,7 @@ export function resolveAgentMenuTeamLaunch(args: {
   const selection =
     args.teamSelection === false
       ? args.rowKind === 'chat' && args.supportsTemplates
-        ? savedAgentTeamSelection(args.state, args.worktreeId)
+        ? { mode: 'none' as const }
         : null
       : args.teamSelection
   const team = selection ? resolveAgentTeam(args.state, args.worktreeId, selection) : null
