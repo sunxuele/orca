@@ -61,6 +61,7 @@ export type AiVaultScanOptions = {
   museSessionsDir?: string
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
+  dshSessionsDir?: string
   limit?: number
   unlimited?: boolean
   limitPerAgent?: number

@@ -27,6 +27,33 @@ it.each([
   ).rejects.toThrow('agent_session_conflict')
 })
 
+it('lists a DSH native chat as its owning structured session', () => {
+  const owned = '7f1c2a54-0d4e-4c55-9a7e-2b8f0c1d3e4a'
+  installOwnership({
+    handle: { transport: 'acp', agent: 'dsh', nativeId: owned },
+    providerSessionId: owned
+  })
+  const result = projectStructuredAiVaultSessions(
+    {
+      ...listResult(),
+      sessions: [
+        historySession({
+          id: `local:dsh:${owned}`,
+          agent: 'dsh',
+          sessionId: owned,
+          filePath: `/home/ada/.dsh/sessions/project/${owned}/session.v4.jsonl.zstd`
+        })
+      ]
+    },
+    OPENS_EVERY_STRUCTURED_CHAT
+  )
+
+  expect(result.sessions[0]?.structuredSession).toEqual({
+    sessionId: 'session-alpha',
+    workspaceId: 'workspace-1'
+  })
+})
+
 it('lists a Cursor ACP session only as its owning chat, previewed from the last turn', () => {
   const owned = '6f1c2a54-0d4e-4c55-9a7e-2b8f0c1d3e4a'
   installOwnership({

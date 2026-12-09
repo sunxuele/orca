@@ -7,7 +7,7 @@ import type { StructuredAgentSessionHistory } from '../native-chat/conversation-
 import { discardDshAcpListingSession } from './dsh-acp-listing-session'
 
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
-  rowAgents: [],
+  rowAgents: ['dsh'],
   rowSessionId: (link) => link.handle.nativeId,
   parseResumeArgs: () => null
 }

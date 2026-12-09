@@ -19,6 +19,7 @@ import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/prov
 import { isKiroSessionMetadataPath } from '../scanners/kiro/session-scanner-kiro-parser'
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
+import { defaultDshSessionsDir, isDshSessionLogPath } from '../scanners/dsh/dsh-session-log-path'
 import { isOmpConversationDirectory } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import {
   claudeProjectsRootDirs,
@@ -291,6 +292,16 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     extensions: ['.jsonl'],
     // Exclude log, SQLite and materialized-projection sidecars.
     filePredicate: (filePath) => basename(filePath) === 'session.jsonl'
+  },
+  dsh: {
+    rootDirs: (options, wslHomeDirs) => [
+      options.dshSessionsDir ?? defaultDshSessionsDir(),
+      ...wslHomeSessionDirs('dsh', wslHomeDirs)
+    ],
+    extensions: ['.jsonl', '.zstd'],
+    filePredicate: isDshSessionLogPath,
+    // DSH stores <sessions>/<workspace>/<session>/session.vN.jsonl.zstd.
+    directoryPredicate: (_name, depth) => depth <= 1
   }
 }
 

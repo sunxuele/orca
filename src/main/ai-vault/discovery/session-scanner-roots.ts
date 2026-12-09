@@ -16,7 +16,8 @@ export const AGENT_SESSION_HOME_SEGMENTS = {
     ['.codex', 'sessions']
   ],
   grok: [['.grok', 'sessions']],
-  omp: [['.omp', 'agent', 'sessions']]
+  omp: [['.omp', 'agent', 'sessions']],
+  dsh: [['.dsh', 'sessions']]
 } as const satisfies Record<string, readonly (readonly string[])[]>
 
 export type SessionHomeAgent = keyof typeof AGENT_SESSION_HOME_SEGMENTS

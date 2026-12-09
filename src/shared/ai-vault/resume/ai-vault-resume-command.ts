@@ -224,6 +224,9 @@ function buildAgentResumeInvocation(
     case 'omp':
     case 'prime-agent':
       return `${baseCommand} --resume ${sessionArg}`
+    case 'dsh':
+      // DSH resume is workspace-scoped and pins the backend the TUI remembered.
+      return `${baseCommand} --backend=dsh --resume ${sessionArg}`
     case 'antigravity':
       return `${baseCommand} --conversation ${sessionArg}`
     case 'kiro':
