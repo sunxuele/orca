@@ -177,7 +177,7 @@ export async function registerCoreHandlers(
     registerNotificationHandlers(store, runtime)
     registerNotebookHandlers(store)
     registerOnboardingHandlers(store)
-    registerDashboardPopoutHandlers(store, keybindings)
+    registerDashboardPopoutHandlers(store, runtime, keybindings)
     registerWorkspaceSpaceWindowHandlers(store)
     registerTerminalPreviewHandlers(runtime)
     registerDeveloperPermissionHandlers()

@@ -10,6 +10,7 @@ import {
   getStructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { revealDashboardAgent } from '../navigation/reveal-dashboard-agent'
+import { revealTeamSession } from '../navigation/reveal-team-session'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import {
   buildDashboardSnapshot,
@@ -104,6 +105,15 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     }
     return window.api.dashboard.onRevealAgent((args) => {
       revealDashboardAgent(args)
+    })
+  }, [enabled])
+
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    return window.api.dashboard.onRevealTeamSession((args) => {
+      revealTeamSession(args)
     })
   }, [enabled])
 

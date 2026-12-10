@@ -24552,6 +24552,66 @@
       "done": "Done"
     },
     "title": "Agents",
+    "views": {
+      "label": "Dashboard view",
+      "agents": "Agents",
+      "teamTasks": "Team tasks"
+    },
+    "teamTasks": {
+      "title": "Team tasks",
+      "total": "{{count}} plans",
+      "loading": "Loading team tasks…",
+      "refreshing": "Refreshing…",
+      "refresh": "Refresh",
+      "retry": "Try again",
+      "status": {
+        "active": "In progress",
+        "completed": "Completed",
+        "cancelled": "Cancelled"
+      },
+      "stepStatus": {
+        "pending": "Pending",
+        "running": "Running",
+        "awaitingReview": "Awaiting review",
+        "accepted": "Accepted",
+        "failed": "Failed"
+      },
+      "filters": {
+        "allStatuses": "All",
+        "statusLabel": "Filter by status",
+        "project": "Project",
+        "allProjects": "All projects",
+        "results": "{{shown}} of {{total}}",
+        "clear": "Clear filters"
+      },
+      "card": {
+        "openSession": "Open session",
+        "acceptedProgress": "{{accepted}} of {{total}} accepted",
+        "progressLabel": "Step progress",
+        "progressValue": "{{accepted}} of {{total}} steps accepted",
+        "coordinator": "Coordinator",
+        "noSteps": "No steps planned yet.",
+        "reworkAttempt": "Rework · attempt {{count}}",
+        "reportAndError": "Report and error",
+        "error": "Error",
+        "report": "Report",
+        "review": "Review",
+        "dependsOn": "Depends on {{key}}",
+        "reviewAccepted": "Accepted",
+        "reviewRework": "Rework requested"
+      },
+      "error": {
+        "title": "Could not load team tasks",
+        "description": "Check the runtime connection, then try again."
+      },
+      "empty": {
+        "title": "No team tasks yet",
+        "description": "Project team plans appear here after a coordinator creates one."
+      },
+      "noMatches": {
+        "title": "No team tasks match these filters"
+      }
+    },
     "total": "{{count}} total",
     "close": "Close dashboard",
     "settings": {

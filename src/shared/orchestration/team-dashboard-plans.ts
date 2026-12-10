@@ -1,0 +1,80 @@
+import { z } from 'zod'
+
+export const TEAM_DASHBOARD_PLAN_STATUSES = ['active', 'completed', 'cancelled'] as const
+export const TEAM_DASHBOARD_STEP_STATUSES = [
+  'pending',
+  'running',
+  'awaitingReview',
+  'accepted',
+  'failed'
+] as const
+
+const nullableText = z.string().nullable()
+
+/** One plan-card step, resolved from the plan's roster order and latest dispatch. */
+export const TeamDashboardStepState = z.object({
+  key: z.string(),
+  memberId: z.string(),
+  /** Roster position, e.g. worker-1, worker-2. */
+  role: z.string(),
+  agent: z.string(),
+  model: nullableText,
+  effort: nullableText,
+  responsibility: z.string(),
+  objective: z.string(),
+  status: z.enum(TEAM_DASHBOARD_STEP_STATUSES),
+  attempt: z.number().int().nonnegative(),
+  dependsOn: z.array(z.string()),
+  taskId: z.string(),
+  workerSessionId: nullableText,
+  reportSummary: nullableText,
+  error: nullableText,
+  reviewDecision: z.enum(['accept', 'rework']).nullable(),
+  reviewReason: nullableText
+})
+export type TeamDashboardStep = z.infer<typeof TeamDashboardStepState>
+
+export const TeamDashboardProgressState = z.object({
+  total: z.number().int().nonnegative(),
+  accepted: z.number().int().nonnegative(),
+  running: z.number().int().nonnegative(),
+  awaitingReview: z.number().int().nonnegative(),
+  pending: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative()
+})
+export type TeamDashboardProgress = z.infer<typeof TeamDashboardProgressState>
+
+/** The coordinator node a project-level team card hangs its steps from. */
+export const TeamDashboardCoordinatorState = z.object({
+  agent: z.string(),
+  model: nullableText,
+  effort: nullableText,
+  responsibility: z.string(),
+  sessionId: z.string()
+})
+export type TeamDashboardCoordinator = z.infer<typeof TeamDashboardCoordinatorState>
+
+/** Project-level team plan card; includes active, completed and cancelled plans. */
+export const TeamDashboardPlanState = z.object({
+  planId: z.string(),
+  /** Coordinator session ID. */
+  sessionId: z.string(),
+  workspaceId: z.string(),
+  repoId: z.string(),
+  objective: z.string(),
+  status: z.enum(TEAM_DASHBOARD_PLAN_STATUSES),
+  revision: z.number().int().nonnegative(),
+  summary: nullableText,
+  /** ISO timestamp of the plan's latest team event. */
+  updatedAt: z.string(),
+  progress: TeamDashboardProgressState,
+  coordinator: TeamDashboardCoordinatorState,
+  steps: z.array(TeamDashboardStepState)
+})
+export type TeamDashboardPlan = z.infer<typeof TeamDashboardPlanState>
+
+/** A coordinator or worker chat a team-task card can focus. */
+export type TeamDashboardRevealArgs = {
+  worktreeId: string
+  sessionId: string
+}

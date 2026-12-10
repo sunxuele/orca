@@ -23318,6 +23318,66 @@
       "done": "已完成"
     },
     "title": "代理",
+    "views": {
+      "label": "仪表盘视图",
+      "agents": "代理",
+      "teamTasks": "团队任务"
+    },
+    "teamTasks": {
+      "title": "团队任务",
+      "total": "共 {{count}} 个计划",
+      "loading": "正在加载团队任务…",
+      "refreshing": "正在刷新…",
+      "refresh": "刷新",
+      "retry": "重试",
+      "status": {
+        "active": "进行中",
+        "completed": "已完成",
+        "cancelled": "已取消"
+      },
+      "stepStatus": {
+        "pending": "待处理",
+        "running": "运行中",
+        "awaitingReview": "待评审",
+        "accepted": "已接受",
+        "failed": "失败"
+      },
+      "filters": {
+        "allStatuses": "全部",
+        "statusLabel": "按状态筛选",
+        "project": "项目",
+        "allProjects": "全部项目",
+        "results": "显示 {{shown}} / {{total}}",
+        "clear": "清除筛选"
+      },
+      "card": {
+        "openSession": "打开会话",
+        "acceptedProgress": "已接受 {{accepted}} / {{total}} 步",
+        "progressLabel": "步骤进度",
+        "progressValue": "已接受 {{accepted}} / {{total}} 步",
+        "coordinator": "协调者",
+        "noSteps": "尚未规划步骤",
+        "reworkAttempt": "返工 · 第 {{count}} 次尝试",
+        "reportAndError": "汇报与错误",
+        "error": "错误",
+        "report": "汇报",
+        "review": "评审",
+        "dependsOn": "依赖 {{key}}",
+        "reviewAccepted": "已接受",
+        "reviewRework": "要求返工"
+      },
+      "error": {
+        "title": "无法加载团队任务",
+        "description": "检查运行时连接后重试。"
+      },
+      "empty": {
+        "title": "暂无团队任务",
+        "description": "协调者创建计划后，项目团队计划会显示在这里。"
+      },
+      "noMatches": {
+        "title": "没有匹配当前筛选条件的团队任务"
+      }
+    },
     "total": "共 {{count}} 个",
     "card": {
       "you": "你",

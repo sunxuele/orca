@@ -6,8 +6,16 @@ import {
 import { readActingSessionRecord } from '../../orchestration/callers/orchestration-session-caller'
 import { resolveOrcaSessionParty } from '../../../orchestration/addressing/orchestration-party'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { readTeamDashboardPlans } from '../../../orchestration/team/team-dashboard-plans'
 
 export const ORCHESTRATION_TEAM_METHODS = [
+  defineOrchestrationMethod({
+    name: 'orchestration.teamPlans',
+    permission: 'workspace',
+    access: { kind: 'reads', targets: {}, collection: true },
+    params: null,
+    handler: (_params, { runtime }) => readTeamDashboardPlans(runtime.getOrchestrationDb())
+  }),
   defineOrchestrationMethod({
     name: 'orchestration.team',
     permission: 'workspace',

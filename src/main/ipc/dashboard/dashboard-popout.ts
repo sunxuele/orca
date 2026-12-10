@@ -3,6 +3,9 @@ import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { DashboardSnapshot } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { TeamDashboardPlan } from '../../../shared/orchestration/team-dashboard-plans'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { readTeamDashboardPlans } from '../../runtime/orchestration/team/team-dashboard-plans'
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
@@ -16,7 +19,8 @@ import { getTrustedUIRendererWindow, isTrustedUIRenderer, sendToTrustedUIRendere
 import {
   admitDashboardSnapshot,
   isDashboardPaneKey,
-  isDashboardRevealAgentArgs
+  isDashboardRevealAgentArgs,
+  isDashboardTeamSessionRevealArgs
 } from './dashboard-payload-validation'
 
 // Replay immediately on mount; clear on close to avoid showing a previous session.
@@ -28,6 +32,7 @@ function isDashboardEnabled(store: Store): boolean {
 
 export function registerDashboardPopoutHandlers(
   store: Store,
+  runtime: OrcaRuntimeService,
   keybindings?: KeybindingService
 ): void {
   const nativeSettings = createStoreNativeSettingsProjection(store)
@@ -35,7 +40,9 @@ export function registerDashboardPopoutHandlers(
   ipcMain.removeHandler('dashboard:publishSnapshot')
   ipcMain.removeHandler('dashboard:requestSnapshot')
   ipcMain.removeHandler('dashboard:getPopoutOpen')
+  ipcMain.removeHandler('dashboard:listTeamPlans')
   ipcMain.removeHandler('dashboardPopout:revealAgent')
+  ipcMain.removeHandler('dashboardPopout:revealTeamSession')
   ipcMain.removeHandler('dashboardPopout:ackAgent')
 
   onDashboardPopoutOpenChanged((open) => {
@@ -100,6 +107,14 @@ export function registerDashboardPopoutHandlers(
       : false
   )
 
+  // Both the in-window drawer and the pop-out need the same project-wide team cards.
+  ipcMain.handle('dashboard:listTeamPlans', (event): TeamDashboardPlan[] => {
+    if (!isTrustedUIRenderer(event.sender) && !isDashboardPopoutRenderer(event.sender)) {
+      return []
+    }
+    return readTeamDashboardPlans(runtime.getOrchestrationDb())
+  })
+
   // Acknowledge in the main store so popout views also mute sidebar rows.
   ipcMain.handle('dashboardPopout:ackAgent', (event, args: unknown): void => {
     const ack = args && typeof args === 'object' ? args : {}
@@ -117,6 +132,25 @@ export function registerDashboardPopoutHandlers(
     })
   })
 
+  const revealInMainWindow = (
+    channel: 'ui:revealDashboardAgent' | 'ui:revealTeamSession',
+    args: unknown
+  ): void => {
+    const mainWindow = getTrustedUIRendererWindow()
+    if (!mainWindow) {
+      return
+    }
+    safelyRevealWindow(mainWindow)
+    mainWindow.webContents.send(channel, args)
+    if (!isBackgroundLaunch()) {
+      try {
+        app.focus({ steal: true })
+      } catch {
+        // Best-effort; the per-window focus above may still bring it forward.
+      }
+    }
+  }
+
   ipcMain.handle('dashboardPopout:revealAgent', (event, args: unknown): void => {
     if (
       !isDashboardPopoutRenderer(event.sender) ||
@@ -125,18 +159,17 @@ export function registerDashboardPopoutHandlers(
     ) {
       return
     }
-    const mainWindow = getTrustedUIRendererWindow()
-    if (!mainWindow) {
+    revealInMainWindow('ui:revealDashboardAgent', args)
+  })
+
+  ipcMain.handle('dashboardPopout:revealTeamSession', (event, args: unknown): void => {
+    if (
+      !isDashboardPopoutRenderer(event.sender) ||
+      !isDashboardEnabled(store) ||
+      !isDashboardTeamSessionRevealArgs(args)
+    ) {
       return
     }
-    safelyRevealWindow(mainWindow)
-    mainWindow.webContents.send('ui:revealDashboardAgent', args)
-    if (!isBackgroundLaunch()) {
-      try {
-        app.focus({ steal: true })
-      } catch {
-        // Best-effort; the per-window focus above may still bring it forward.
-      }
-    }
+    revealInMainWindow('ui:revealTeamSession', args)
   })
 }

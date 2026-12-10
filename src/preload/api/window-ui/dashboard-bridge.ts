@@ -1,9 +1,43 @@
 import { ipcRenderer } from 'electron'
+import { z } from 'zod'
 import type {
   DashboardRevealAgentArgs,
   DashboardSnapshot
 } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import {
+  TeamDashboardPlanState,
+  type TeamDashboardPlan,
+  type TeamDashboardRevealArgs
+} from '../../../shared/orchestration/team-dashboard-plans'
+import { RuntimeRpcEnvelopeSchema } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { DashboardTeamPlanListArgs } from './dashboard-api'
 import type { PreloadApi } from '../../api-types'
+
+function runtimeRpcResult(response: unknown): unknown {
+  const envelope = RuntimeRpcEnvelopeSchema.parse(response)
+  if (!('ok' in envelope)) {
+    throw new Error('Unexpected keepalive from the runtime')
+  }
+  if (!envelope.ok) {
+    throw new Error(envelope.error.message)
+  }
+  return envelope.result
+}
+
+async function listTeamPlans(
+  args: DashboardTeamPlanListArgs | undefined
+): Promise<TeamDashboardPlan[]> {
+  const result = args?.runtimeSelector
+    ? runtimeRpcResult(
+        await ipcRenderer.invoke('runtimeEnvironments:call', {
+          selector: args.runtimeSelector,
+          method: 'orchestration.teamPlans',
+          background: true
+        })
+      )
+    : await ipcRenderer.invoke('dashboard:listTeamPlans')
+  return z.array(TeamDashboardPlanState).parse(result)
+}
 
 export const dashboardApi = {
   openPopout: (): Promise<void> => ipcRenderer.invoke('dashboardPopout:open'),
@@ -43,8 +77,17 @@ export const dashboardApi = {
     ipcRenderer.on('dashboard:snapshot', listener)
     return () => ipcRenderer.removeListener('dashboard:snapshot', listener)
   },
+  listTeamPlans,
+  onRevealTeamSession: (callback: (args: TeamDashboardRevealArgs) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, args: TeamDashboardRevealArgs): void =>
+      callback(args)
+    ipcRenderer.on('ui:revealTeamSession', listener)
+    return () => ipcRenderer.removeListener('ui:revealTeamSession', listener)
+  },
   revealAgent: (args: DashboardRevealAgentArgs): Promise<void> =>
     ipcRenderer.invoke('dashboardPopout:revealAgent', args),
+  revealTeamSession: (args: TeamDashboardRevealArgs): Promise<void> =>
+    ipcRenderer.invoke('dashboardPopout:revealTeamSession', args),
   ackAgent: (paneKey: string, intent: 'view' | 'explicit'): Promise<void> =>
     ipcRenderer.invoke('dashboardPopout:ackAgent', { paneKey, intent })
 } satisfies PreloadApi['dashboard']
