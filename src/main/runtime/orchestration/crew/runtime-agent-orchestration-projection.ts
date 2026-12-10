@@ -66,8 +66,10 @@ export class RuntimeAgentOrchestrationProjection {
     if (raw?.db && !source) {
       return undefined
     }
+    const records = this.deps.getSessionRecords()
+    const durableSessions = records?.listRecords().map((record) => record.sessionId) ?? []
     const db = source?.view ?? raw
-    if (!db || (source ? source.rows().next().done : db.hasAnyDispatchContexts?.() === false)) {
+    if (!db || db.hasAnyDispatchContexts?.() === false) {
       return undefined
     }
     const scope = createOrchestrationProjectionScope(db, this.deps)
@@ -137,7 +139,7 @@ export class RuntimeAgentOrchestrationProjection {
         }
       }
     }
-    for (const [paneKey, { dispatch }] of scope.sessionDispatches()) {
+    for (const [paneKey, { dispatch }] of scope.sessionDispatches(durableSessions)) {
       if (!contexts[paneKey]) {
         contexts[paneKey] = this.projectDispatch(
           dispatch,

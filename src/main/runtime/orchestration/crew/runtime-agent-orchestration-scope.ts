@@ -22,7 +22,12 @@ export function createOrchestrationProjectionScope(
         string,
         ReturnType<OrchestrationDb['listSessionDispatchesForPresentation']>[number]
       >()
-      for (const candidate of db?.listSessionDispatchesForPresentation(now, sessions) ?? []) {
+      // Visible chats add their durable last Dispatch even after the active/recent window.
+      const candidates = [
+        ...(db?.listSessionDispatchesForPresentation(now) ?? []),
+        ...(sessions?.length ? (db?.listSessionDispatchesForPresentation(now, sessions) ?? []) : [])
+      ]
+      for (const candidate of candidates) {
         if (!candidate.dispatch.assignee_orca_session_id) {
           continue
         }

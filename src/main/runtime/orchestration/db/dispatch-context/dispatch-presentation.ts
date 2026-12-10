@@ -24,6 +24,28 @@ export function isRecentPresentationDispatch(dispatch: DispatchContextRow, now: 
 
 export type PresentationDispatchCandidate = DispatchContextRow & { presentation_order: number }
 
+/** The latest Dispatch per durable structured session, even after its presentation window. */
+export function readLatestSessionDispatches(
+  db: OrchestrationDb,
+  sessionIds: readonly string[]
+): PresentationDispatchCandidate[] {
+  if (sessionIds.length === 0) {
+    return []
+  }
+  const rows = db.db
+    .prepare(`SELECT d.rowid AS presentation_order, ${selectColumns(DISPATCH_CONTEXT_COLUMNS, 'd')}
+      FROM dispatch_contexts d
+      WHERE d.id IN (
+        SELECT (SELECT latest.id FROM dispatch_contexts latest
+          WHERE latest.assignee_orca_session_id = requested.value
+          ORDER BY latest.rowid DESC LIMIT 1)
+        FROM json_each(?) requested
+      )`)
+    .all(JSON.stringify(sessionIds))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete schema-owned dispatch projection plus SQLite rowid.
+  return rows as PresentationDispatchCandidate[]
+}
+
 /** Active/recent source facts shared by the keyed index and session presentation. */
 export function readPresentationDispatchCandidates(
   db: OrchestrationDb,
@@ -50,9 +72,17 @@ export function listSessionDispatchesForPresentation(
   now: number,
   sessions?: readonly string[]
 ): { dispatch: DispatchContextRow; order: number }[] {
+  // Visible structured chats are durable rows; their last Dispatch stays their lineage after completion.
+  if (sessions) {
+    return readLatestSessionDispatches(this, sessions).map(
+      ({ presentation_order, ...dispatch }) => ({
+        dispatch,
+        order: presentation_order
+      })
+    )
+  }
   const candidates = readPresentationDispatchCandidates(this, now).filter(
-    (row) =>
-      row.assignee_orca_session_id && (!sessions || sessions.includes(row.assignee_orca_session_id))
+    (row) => row.assignee_orca_session_id
   )
   const newestActiveOrderBySession = new Map<string, number>()
   const selected = new Map<string, (typeof candidates)[number]>()

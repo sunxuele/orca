@@ -6,9 +6,11 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow } from '../db/orchestration-records'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../db/row-column-lists'
 import {
+  readLatestSessionDispatches,
   readPresentationDispatchCandidates,
   isRecentPresentationDispatch
 } from '../db/dispatch-context/dispatch-presentation'
+import { trackProjectionKey } from './orchestration-projection-invalidations'
 import { paneKeyMatchSuffix } from '../db/pane-key-match'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
@@ -23,6 +25,7 @@ export class PresentationDispatchIndex {
   private readonly allWinners = new Map<string, DispatchPresentationPriority>()
   private readonly activeWinners = new Map<string, DispatchPresentationPriority>()
   private readonly expiry = new DispatchPresentationDeadlines()
+  private readonly latestBySession = new Map<string, Candidate | null>()
   constructor(
     private readonly db: OrchestrationDb,
     private readonly read: Read,
@@ -30,6 +33,7 @@ export class PresentationDispatchIndex {
   ) {}
   refresh(now: number, dirty: readonly string[], cold: boolean): void {
     if (cold) {
+      this.latestBySession.clear()
       for (const row of readPresentationDispatchCandidates(this.db, now)) {
         if (active(row) || isRecentPresentationDispatch(row, now)) {
           this.put(row)
@@ -37,8 +41,18 @@ export class PresentationDispatchIndex {
       }
     } else {
       for (const key of dirty) {
+        if (key.startsWith('session:')) {
+          this.latestBySession.delete(key.slice('session:'.length))
+          continue
+        }
         if (!key.startsWith('candidate:')) {
           continue
+        }
+        // A session with no Dispatch yet can gain one; its row change carries no session dependency.
+        for (const [id, row] of this.latestBySession) {
+          if (row === null) {
+            this.latestBySession.delete(id)
+          }
         }
         const id = key.slice(10)
         this.remove(id)
@@ -73,6 +87,7 @@ export class PresentationDispatchIndex {
     this.addresses.clear()
     this.allWinners.clear()
     this.activeWinners.clear()
+    this.latestBySession.clear()
   }
   private keys(row: DispatchContextRow): string[] {
     return [
@@ -168,13 +183,10 @@ export class PresentationDispatchIndex {
   }
 
   sessions(now: number, sessions?: readonly string[]) {
-    const candidates = sessions
-      ? sessions.flatMap((id) =>
-          [...(this.addresses.get(`session:${id}`) ?? [])].flatMap(
-            (key) => this.candidates.get(key) ?? []
-          )
-        )
-      : [...this.candidates.values()].filter((row) => row.assignee_orca_session_id)
+    if (sessions) {
+      return this.durableSessionDispatches(sessions)
+    }
+    const candidates = [...this.candidates.values()].filter((row) => row.assignee_orca_session_id)
     const selected = new Map<string, Candidate>()
     for (const row of candidates) {
       const address = row.assignee_handle
@@ -206,6 +218,30 @@ export class PresentationDispatchIndex {
         (active(row) || isRecentPresentationDispatch(row, now))
         ? [{ dispatch: row, order: row.presentation_order }]
         : []
+    })
+  }
+
+  private durableSessionDispatches(
+    sessions: readonly string[]
+  ): { dispatch: DispatchContextRow; order: number }[] {
+    const ids = [...new Set(sessions)]
+    const missing = ids.filter((id) => !this.latestBySession.has(id))
+    if (missing.length > 0) {
+      for (const row of readLatestSessionDispatches(this.db, missing)) {
+        if (row.assignee_orca_session_id) {
+          this.latestBySession.set(row.assignee_orca_session_id, row)
+          trackProjectionKey(this.db, `session:${row.assignee_orca_session_id}`, true)
+        }
+      }
+      for (const id of missing) {
+        if (!this.latestBySession.has(id)) {
+          this.latestBySession.set(id, null)
+        }
+      }
+    }
+    return ids.flatMap((id) => {
+      const row = this.latestBySession.get(id)
+      return row ? [{ dispatch: row, order: row.presentation_order }] : []
     })
   }
 }
