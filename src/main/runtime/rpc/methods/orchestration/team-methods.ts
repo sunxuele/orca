@@ -12,6 +12,7 @@ export const ORCHESTRATION_TEAM_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.teamPlans',
     permission: 'workspace',
+    share: 'not-shared',
     access: { kind: 'reads', targets: {}, collection: true },
     params: null,
     handler: (_params, { runtime }) => readTeamDashboardPlans(runtime.getOrchestrationDb())
@@ -19,6 +20,7 @@ export const ORCHESTRATION_TEAM_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.team',
     permission: 'workspace',
+    share: 'not-shared',
     access: { kind: 'writes', caller: 'from', targets: {} },
     params: TeamCallParams,
     handler: async (params, ctx) => {
@@ -29,6 +31,7 @@ export const ORCHESTRATION_TEAM_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.teamRerun',
     permission: 'workspace',
+    share: 'not-shared',
     access: { kind: 'writes', targets: { session: 'session' } },
     params: TeamRerunParams,
     handler: async (params, ctx) => {

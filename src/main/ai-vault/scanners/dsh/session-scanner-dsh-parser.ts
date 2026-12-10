@@ -1,169 +1,195 @@
-import { basename } from 'node:path'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { addSessionContent } from '../../parsing/session-scanner-messages'
+import { dshSessionIdFromFilePath } from '../../../../shared/dsh-session-log'
 import {
+  decodeDshTranscriptEvent,
+  isSupportedDshSessionVersion
+} from '../../../dsh/dsh-session-transcript'
+import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import {
+  accumulatorSessionIdentity,
+  cloneSessionAccumulator,
   createAccumulator,
   finalizeSession,
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
-import { timestampMs } from '../../parsing/session-record-time'
+import { consumeCompleteJsonlLines } from '../../parsing/session-scanner-jsonl-reader'
+import { addSessionText } from '../../parsing/session-scanner-messages'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
-import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
-import {
-  throwIfAiVaultScanCancelled,
-  waitForAiVaultScan
-} from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import type { FileWithMtime } from '../../session-scanner-types'
+import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
+import type {
+  FileWithMtime,
+  ResumableSessionParseState,
+  SessionAccumulator
+} from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
-import { decodeDshSessionLog } from './dsh-session-log'
+import type { SkippedTranscriptRecord } from '../../transcripts/session-transcript-record-budget'
 
-const MAX_DSH_LOG_BYTES = 128 * 1024 * 1024
+const RELEVANT_PREFIX_TYPES = [
+  '"type":"session"',
+  '"type": "session"',
+  '"type":"session/title"',
+  '"type": "session/title"',
+  '"type":"user/message"',
+  '"type": "user/message"',
+  '"type":"assistant/message"',
+  '"type": "assistant/message"'
+]
 
-/** DSH logs are a chain of zstd frames; read the compressed artifact through the transcript gate. */
-async function readDshLogBytes(file: FileWithMtime, signal?: AbortSignal): Promise<Buffer> {
-  const chunks: Buffer[] = []
-  let total = 0
-  for await (const chunk of openTranscriptReadStream(file.path, {}, 'scan', signal)) {
-    throwIfAiVaultScanCancelled(signal)
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    total += buffer.length
-    if (total > MAX_DSH_LOG_BYTES) {
-      throw new Error('DSH session log exceeds the supported size')
+function lineBytesNeedDecode(line: Buffer): boolean {
+  const head = line.subarray(0, Math.min(line.length, 160)).toString('utf8')
+  return RELEVANT_PREFIX_TYPES.some((marker) => head.includes(marker))
+}
+
+function buildDshResumeState(
+  accumulator: SessionAccumulator,
+  initial: { sawHeader: boolean; unsupportedOrSubagent: boolean; lineIndex: number }
+): ResumableSessionParseState {
+  let sawHeader = initial.sawHeader
+  let unsupportedOrSubagent = initial.unsupportedOrSubagent
+  let lineIndex = initial.lineIndex
+
+  const consumeLine = (line: string): void => {
+    if (unsupportedOrSubagent) {
+      return
     }
-    chunks.push(buffer)
+    const event = decodeDshTranscriptEvent(line, `dsh-line-${++lineIndex}`)
+    if (!event) {
+      return
+    }
+    if (event.kind === 'header') {
+      sawHeader = true
+      if (!isSupportedDshSessionVersion(event.header.version) || event.header.subagent) {
+        unsupportedOrSubagent = true
+        return
+      }
+      if (event.header.id) {
+        accumulator.sessionId = event.header.id
+      }
+      if (event.header.cwd) {
+        accumulator.cwd = event.header.cwd
+      }
+      if (event.header.createdAt !== null) {
+        updateTimeline(accumulator, event.header.createdAt)
+      }
+      return
+    }
+    if (event.timestamp !== null) {
+      updateTimeline(accumulator, event.timestamp)
+    }
+    if (event.kind === 'title') {
+      const normalized = normalizeTitleText(event.title)
+      if (normalized) {
+        if (event.isFallback) {
+          accumulator.fallbackTitle ??= normalized
+        } else {
+          accumulator.title = normalized
+        }
+      }
+      return
+    }
+    if (event.kind === 'user') {
+      accumulator.messageCount++
+      if (!accumulator.fallbackTitle) {
+        accumulator.fallbackTitle = normalizeTitleText(event.text)
+      }
+      addSessionText(accumulator, {
+        role: 'user',
+        text: event.text,
+        timestamp: event.timestamp
+      })
+      return
+    }
+    if (event.kind === 'assistant') {
+      if (event.model) {
+        accumulator.model = event.model
+      }
+      accumulator.totalTokens += event.totalTokens
+      if (event.text) {
+        accumulator.messageCount++
+        addSessionText(accumulator, {
+          role: 'assistant',
+          text: event.text,
+          timestamp: event.timestamp
+        })
+      }
+    }
   }
-  return Buffer.concat(chunks, total)
+
+  return {
+    consumeLine,
+    consumeLineBytes(line: Buffer) {
+      if (unsupportedOrSubagent || !lineBytesNeedDecode(line)) {
+        return
+      }
+      consumeLine(line.toString('utf8'))
+    },
+    shouldStop: () => unsupportedOrSubagent,
+    identity: () => accumulatorSessionIdentity(accumulator),
+    clone: () =>
+      buildDshResumeState(cloneSessionAccumulator(accumulator), {
+        sawHeader,
+        unsupportedOrSubagent,
+        lineIndex
+      }),
+    touchFile(file) {
+      accumulator.modifiedAt = file.modifiedAt
+    },
+    finalize(platform, options) {
+      if (!sawHeader || unsupportedOrSubagent) {
+        return null
+      }
+      return finalizeSession(cloneSessionAccumulator(accumulator), platform, options)
+    }
+  }
 }
 
-function humanUserMessage(record: Record<string, unknown>): Record<string, unknown> | null {
-  const data = asRecord(record.data)
-  if (!data) {
-    return null
-  }
-  const source = asRecord(data.source)
-  if (source && source.kind !== 'user') {
-    return null
-  }
-  return data
+export function createDshSessionResumeState(
+  file: FileWithMtime,
+  messages?: TranscriptMessageSink
+): ResumableSessionParseState {
+  const sessionId = dshSessionIdFromFilePath(file.path)
+  return buildDshResumeState(createAccumulator({ agent: 'dsh', file, sessionId, messages }), {
+    sawHeader: false,
+    unsupportedOrSubagent: false,
+    lineIndex: 0
+  })
 }
 
-function lineTime(record: Record<string, unknown>): unknown {
-  return record.time ?? undefined
-}
-
-function modelOf(record: Record<string, unknown>): string | null {
-  const data = asRecord(record.data)
-  if (!data) {
-    return null
-  }
-  if (record.type === 'request/context') {
-    return extractString(data.model) ?? null
-  }
-  if (record.type === 'request/header') {
-    const header = asRecord(data.header)
-    const config = asRecord(header?.config)
-    return extractString(config?.model) ?? null
-  }
-  return null
-}
-
-/** Parse one DSH durable JSONL log, including logs made of concatenated zstd frames. */
+/** Parses a DSH JSONL or concatenated-Zstandard session log into a Session History row. */
 export async function parseDshSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onSkippedRecords?: (records: SkippedTranscriptRecord[]) => void
 ): Promise<AiVaultSession | null> {
-  let bytes: Buffer
+  const state = createDshSessionResumeState(file, messages)
+  const drain = messages?.drain
   try {
-    bytes = await waitForAiVaultScan(readDshLogBytes(file, signal), signal)
+    const read = await consumeCompleteJsonlLines({
+      path: file.path,
+      start: 0,
+      onLine: (line) => state.consumeLine(line),
+      onLineBytes: (line) => state.consumeLineBytes?.(line),
+      drain: drain ? () => drain() : undefined,
+      shouldStop: () => state.shouldStop?.() === true,
+      signal
+    })
+    if (read.skippedRecords.length > 0) {
+      onSkippedRecords?.(read.skippedRecords)
+    }
+    if (read.trailingPartialLine && !state.shouldStop?.()) {
+      state.consumeLine(read.trailingPartialLine)
+    }
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
-    if (error instanceof Error && error.name === 'AbortError') {
+    if (
+      error instanceof WslTranscriptFsError ||
+      (error instanceof Error && error.name === 'AbortError')
+    ) {
       throw error
     }
-    return null
+    // Tolerate a torn trailing zstd frame after a valid header, keeping committed records.
   }
-
-  const decoded = decodeDshSessionLog(bytes)
-  let header: Record<string, unknown> | null = null
-  let title: string | null = null
-  let model: string | null = null
-  let totalTokens = 0
-  let sessionId: string | null = null
-
-  for (const record of decoded.records) {
-    const type = record.type
-    if (type === 'session') {
-      header = record
-      sessionId = extractString(record.id) ?? null
-      // Subagent transcripts belong under their parent, as DSH's own session list treats them.
-      if (
-        record.origin === 'subagent' ||
-        (typeof record.delegationDepth === 'number' && record.delegationDepth > 0)
-      ) {
-        return null
-      }
-      continue
-    }
-    if (type === 'session/title') {
-      const data = asRecord(record.data)
-      title = normalizeTitleText(extractString(data?.title) ?? '') || title
-      continue
-    }
-    model = modelOf(record) ?? model
-  }
-
-  const headerCwd = extractString(header?.cwd) ?? null
-  if (!sessionId) {
-    // Header-less fragments are not a resumable conversation.
-    return null
-  }
-  const accumulator = createAccumulator({ agent: 'dsh', file, sessionId, messages })
-  accumulator.cwd = headerCwd
-  accumulator.title = title
-  accumulator.fallbackTitle = headerCwd ? basename(headerCwd) : null
-  accumulator.model = model
-  const createdAt = timestampMs(header?.createdAt)
-  if (Number.isFinite(createdAt)) {
-    accumulator.createdAt = new Date(createdAt).toISOString()
-    accumulator.earliestTimestampMs = createdAt
-    accumulator.latestTimestampMs = createdAt
-  }
-
-  for (const record of decoded.records) {
-    updateTimeline(accumulator, lineTime(record))
-    if (record.type === 'user/message') {
-      const data = humanUserMessage(record)
-      if (data && addSessionContent(accumulator, 'user', data.content, lineTime(record))) {
-        accumulator.messageCount++
-        accumulator.lastUserPrompt = accumulator.previewMessages.at(-1)?.text ?? null
-      }
-      continue
-    }
-    if (record.type === 'assistant/message') {
-      const data = asRecord(record.data)
-      const message = asRecord(data?.message)
-      if (
-        message &&
-        addSessionContent(accumulator, 'assistant', message.content, lineTime(record))
-      ) {
-        accumulator.messageCount++
-      }
-      const usage = asRecord(data?.usage)
-      const tokens = usage?.totalTokens
-      if (typeof tokens === 'number' && Number.isFinite(tokens)) {
-        totalTokens = Math.max(totalTokens, tokens)
-      }
-    }
-  }
-  const modifiedAt = Date.parse(file.modifiedAt)
-  if (Number.isFinite(modifiedAt) && modifiedAt > accumulator.latestTimestampMs) {
-    accumulator.updatedAt = file.modifiedAt
-  }
-  accumulator.totalTokens = totalTokens
-
-  return finalizeSession(accumulator, platform)
+  return state.finalize(platform)
 }

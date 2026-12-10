@@ -13,6 +13,11 @@ import {
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { teamPlanForTask } from '../../../../../../orchestration/team/team-store'
 import { teamStepPreamble } from '../../../../../../orchestration/team/team-dispatch-prompt'
+import {
+  buildWindowsDispatchBriefPointerForTarget,
+  shouldUseWindowsDispatchBriefPointer
+} from '../../../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
@@ -56,22 +61,24 @@ export async function deliverWorkerDispatchPreamble(args: {
   const chat = structuredSession
     ? null
     : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
+  const cliTarget = await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
+    recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
+    fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
+  })
   const team = teamPlanForTask(args.db, args.taskId)
-  const cli = runtime.getTerminalOrchestrationCliCommand(terminalHandle)
-  const command = args.devMode ? 'orca-dev' : (cli ?? 'orca')
   const teamPreamble = team
     ? teamStepPreamble({
         db: args.db,
         taskId: args.taskId,
         dispatchId: args.dispatchId,
         taskSpec: args.taskSpec,
-        cli: command
+        cli: cliTarget.cliCommand
       })
     : undefined
   const preamble =
     teamPreamble ??
     (team
-      ? `Orca team step ${args.taskId}\n\n${args.taskSpec}\n\nRun ${command} orchestration team --spec-file <UTF-8 JSON file> --json. Use a new UUID for requestId and the assigned task ID. An empty artifacts array is valid.`
+      ? `Orca team step ${args.taskId}\n\n${args.taskSpec}\n\nRun ${cliTarget.cliCommand} orchestration team --spec-file <UTF-8 JSON file> --json. Use a new UUID for requestId and the assigned task ID. An empty artifacts array is valid.`
       : buildDispatchPreamble({
           // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
           canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
@@ -90,7 +97,7 @@ export async function deliverWorkerDispatchPreamble(args: {
                 ? formatOrcaSessionAddress(chat)
                 : terminalHandle,
           devMode: args.devMode,
-          cliCommand: cli,
+          ...cliTarget,
           unreadMail:
             args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
         }))
@@ -155,6 +162,30 @@ export async function deliverWorkerDispatchPreamble(args: {
     // The foreground read awaits, and a stop can land meanwhile.
     assertStarting()
   }
+  const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
+    runsOnNativeWindows: cliTarget.runsOnNativeWindows
+  })
+  if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
+    args.db.recordDispatchBriefContext(args.dispatchId, {
+      runsInAntigravity: cliTarget.runsInAntigravity
+    })
+  }
+  const turn = usesBriefPointer
+    ? {
+        purpose: 'dispatch-brief-pointer' as const,
+        body: buildWindowsDispatchBriefPointerForTarget(
+          args.dispatchId,
+          cliTarget,
+          args.devMode,
+          runtime
+        ),
+        operationId: args.requestId
+      }
+    : {
+        purpose: 'dispatch-preamble' as const,
+        body: preamble,
+        operationId: args.requestId
+      }
   try {
     const sent = await sendAgentTurn({
       kind: 'terminal',
@@ -163,7 +194,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       beforeWrite,
       // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
       withholdSubmitOnDialog: true,
-      turn: { purpose: 'dispatch-preamble', body: preamble, operationId: args.requestId }
+      turn
     })
     return { prompt: sent.prompt }
   } finally {

@@ -14,6 +14,7 @@ import { probeGitAvailability } from '../../git/command-runner/host-routing/git-
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 import {
+  ensureCloneDestination,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
 } from '../../git/repositories/cloning/repo-clone-path'
@@ -42,14 +43,15 @@ export async function probeLocalGitAvailability(): Promise<boolean> {
 export function registerRepoCreationHandlers(
   mainWindow: BrowserWindow,
   store: Store,
-  enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata']
+  enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
+  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
 ): void {
-  ipcMain.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
-  ipcMain.handle('repos:getDefaultCreateProjectParent', () =>
+  ipc.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
+  ipc.handle('repos:getDefaultCreateProjectParent', () =>
     getDefaultCreateProjectParent(store.getSettings())
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'repos:add',
     async (
       _event,
@@ -60,13 +62,9 @@ export function registerRepoCreationHandlers(
         defaultAgentTeamTemplateId?: string | null
       }
     ): Promise<{ repo: Repo } | { error: string }> => {
-      const result = await addLocalRepoFromPath(
-        store,
-        args.path,
-        args.kind,
-        args.displayName,
-        args.defaultAgentTeamTemplateId
-      )
+      const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName, {
+        defaultAgentTeamTemplateId: args.defaultAgentTeamTemplateId
+      })
       if ('error' in result) {
         return result
       }
@@ -82,7 +80,7 @@ export function registerRepoCreationHandlers(
   )
 
   // An initial commit gives Git projects the HEAD ref needed for worktrees.
-  ipcMain.handle(
+  ipc.handle(
     'repos:create',
     async (
       _event,
@@ -132,7 +130,7 @@ export function registerRepoCreationHandlers(
       let targetExists = false
       try {
         // Fresh installs may lack the default project parent.
-        await mkdir(parentPath, { recursive: true })
+        await ensureCloneDestination(parentPath)
         await access(targetPath)
         targetExists = true
       } catch (err) {

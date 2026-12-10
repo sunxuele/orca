@@ -15,9 +15,12 @@ export const AGENT_SESSION_HOME_SEGMENTS = {
     [...WSL_CODEX_RUNTIME_HOME_SEGMENTS, 'sessions'],
     ['.codex', 'sessions']
   ],
+  copilot: [['.copilot', 'session-state']],
   grok: [['.grok', 'sessions']],
-  omp: [['.omp', 'agent', 'sessions']],
-  dsh: [['.dsh', 'sessions']]
+  'grok-agent-host': [['.grok', 'agent-host', 'projects']],
+  // Grok Build desktop ignores GROK_HOME.
+  'grok-agent-host-daemon': [['.grok', 'agent-host-daemon', 'projects']],
+  omp: [['.omp', 'agent', 'sessions']]
 } as const satisfies Record<string, readonly (readonly string[])[]>
 
 export type SessionHomeAgent = keyof typeof AGENT_SESSION_HOME_SEGMENTS
@@ -36,6 +39,11 @@ export function codexHomeSessionsDir(): string {
     resolveAbsoluteDirOverride(process.env.CODEX_HOME, join(homedir(), '.codex')),
     'sessions'
   )
+}
+
+export function copilotSessionsHostDirs(): string[] {
+  const defaultHome = join(homedir(), '.copilot')
+  return [join(resolveAbsoluteDirOverride(process.env.COPILOT_HOME, defaultHome), 'session-state')]
 }
 
 // Discovery and transcript path validation must agree on local, account and WSL roots.

@@ -5,10 +5,7 @@ import '../db/dispatch-row-writer'
 import '../db/attempt-outcome-projection'
 import { createRootDispatch } from '../db/root-dispatch-test-fixture'
 import { RuntimeAgentOrchestrationProjection } from './runtime-agent-orchestration-projection'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -18,8 +15,7 @@ import {
 
 const COORDINATOR = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
 const WORKER = testOrcaSessionId('22222222-2222-4222-8222-222222222222')
-const paneKey = (sessionId: string) =>
-  structuredAgentSessionPaneKey(structuredAgentSessionTabId(sessionId), sessionId)
+const paneKey = (sessionId: string) => chatPaneKey(sessionId)
 
 it('keeps a completed team worker under its coordinator after the presentation window', () => {
   const db = new OrchestrationDb(':memory:')

@@ -14,7 +14,7 @@ type RecoveryRuntime = Pick<
   OrcaRuntimeService,
   | 'getOrchestrationDb'
   | 'getRuntimeId'
-  | 'getTerminalOrchestrationCliCommand'
+  | 'getTerminalOrchestrationCliTarget'
   | 'notifyMessageArrived'
 >
 
@@ -43,8 +43,8 @@ export function recoverTeamWorkerModelFailure(
           dispatchId: attempt.dispatch.id,
           taskSpec: task.spec,
           cli:
-            runtime.getTerminalOrchestrationCliCommand(attempt.dispatch.assignee_handle ?? '') ??
-            'orca'
+            runtime.getTerminalOrchestrationCliTarget(attempt.dispatch.assignee_handle ?? '')
+              .cliCommand ?? 'orca'
         })
         const body = [
           'Orca retry after a transient model error.',
@@ -74,7 +74,7 @@ export function recoverTeamWorkerModelFailure(
       startFresh: (attempt) =>
         startFreshRecoveredTeamStep({
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook runs on the live OrcaRuntimeService; this narrow view only keeps the recovery module testable.
-          runtime: runtime as OrcaRuntimeService,
+          runtime: runtime as unknown as OrcaRuntimeService,
           planId: attempt.plan.id,
           stepKey: attempt.step.key,
           dispatchId: attempt.dispatch.id,

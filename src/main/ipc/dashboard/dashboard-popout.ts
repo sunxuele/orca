@@ -1,4 +1,5 @@
 import { app, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
@@ -33,17 +34,20 @@ function isDashboardEnabled(store: Store): boolean {
 export function registerDashboardPopoutHandlers(
   store: Store,
   runtime: OrcaRuntimeService,
-  keybindings?: KeybindingService
+  keybindings?: KeybindingService,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const nativeSettings = createStoreNativeSettingsProjection(store)
-  ipcMain.removeHandler('dashboardPopout:open')
-  ipcMain.removeHandler('dashboard:publishSnapshot')
-  ipcMain.removeHandler('dashboard:requestSnapshot')
-  ipcMain.removeHandler('dashboard:getPopoutOpen')
-  ipcMain.removeHandler('dashboard:listTeamPlans')
-  ipcMain.removeHandler('dashboardPopout:revealAgent')
-  ipcMain.removeHandler('dashboardPopout:revealTeamSession')
-  ipcMain.removeHandler('dashboardPopout:ackAgent')
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('dashboardPopout:open')
+    ipcMain.removeHandler('dashboard:publishSnapshot')
+    ipcMain.removeHandler('dashboard:requestSnapshot')
+    ipcMain.removeHandler('dashboard:getPopoutOpen')
+    ipcMain.removeHandler('dashboard:listTeamPlans')
+    ipcMain.removeHandler('dashboardPopout:revealAgent')
+    ipcMain.removeHandler('dashboardPopout:revealTeamSession')
+    ipcMain.removeHandler('dashboardPopout:ackAgent')
+  }
 
   onDashboardPopoutOpenChanged((open) => {
     if (!open) {
@@ -60,7 +64,7 @@ export function registerDashboardPopoutHandlers(
     }
   })
 
-  ipcMain.handle('dashboardPopout:open', (event): void => {
+  ipc.handle('dashboardPopout:open', (event): void => {
     if (!isTrustedUIRenderer(event.sender) || !isDashboardEnabled(store)) {
       return
     }
@@ -69,7 +73,7 @@ export function registerDashboardPopoutHandlers(
     })
   })
 
-  ipcMain.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
+  ipc.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
     if (!isTrustedUIRenderer(event.sender) || !isDashboardEnabled(store)) {
       return
     }
@@ -91,7 +95,7 @@ export function registerDashboardPopoutHandlers(
   })
 
   // Replay immediately, then request fresh renderer state.
-  ipcMain.handle('dashboard:requestSnapshot', (event): void => {
+  ipc.handle('dashboard:requestSnapshot', (event): void => {
     if (!isDashboardPopoutRenderer(event.sender) || !isDashboardEnabled(store)) {
       return
     }
@@ -101,14 +105,14 @@ export function registerDashboardPopoutHandlers(
     sendToTrustedUIRenderer('dashboard:snapshotRequested', null)
   })
 
-  ipcMain.handle('dashboard:getPopoutOpen', (event): boolean =>
+  ipc.handle('dashboard:getPopoutOpen', (event): boolean =>
     isTrustedUIRenderer(event.sender) && isDashboardEnabled(store)
       ? getDashboardPopoutWindow() !== null
       : false
   )
 
   // Both the in-window drawer and the pop-out need the same project-wide team cards.
-  ipcMain.handle('dashboard:listTeamPlans', (event): TeamDashboardPlan[] => {
+  ipc.handle('dashboard:listTeamPlans', (event): TeamDashboardPlan[] => {
     if (!isTrustedUIRenderer(event.sender) && !isDashboardPopoutRenderer(event.sender)) {
       return []
     }
@@ -116,7 +120,7 @@ export function registerDashboardPopoutHandlers(
   })
 
   // Acknowledge in the main store so popout views also mute sidebar rows.
-  ipcMain.handle('dashboardPopout:ackAgent', (event, args: unknown): void => {
+  ipc.handle('dashboardPopout:ackAgent', (event, args: unknown): void => {
     const ack = args && typeof args === 'object' ? args : {}
     const paneKey = 'paneKey' in ack ? ack.paneKey : undefined
     if (
@@ -151,7 +155,7 @@ export function registerDashboardPopoutHandlers(
     }
   }
 
-  ipcMain.handle('dashboardPopout:revealAgent', (event, args: unknown): void => {
+  ipc.handle('dashboardPopout:revealAgent', (event, args: unknown): void => {
     if (
       !isDashboardPopoutRenderer(event.sender) ||
       !isDashboardEnabled(store) ||
@@ -162,7 +166,7 @@ export function registerDashboardPopoutHandlers(
     revealInMainWindow('ui:revealDashboardAgent', args)
   })
 
-  ipcMain.handle('dashboardPopout:revealTeamSession', (event, args: unknown): void => {
+  ipc.handle('dashboardPopout:revealTeamSession', (event, args: unknown): void => {
     if (
       !isDashboardPopoutRenderer(event.sender) ||
       !isDashboardEnabled(store) ||

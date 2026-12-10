@@ -6,32 +6,24 @@ import {
   UNSIGNED_RELEASE
 } from './release-source'
 
-export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'daily' | 'adhoc'
+export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
 
-export const RELEASE_CHANNELS: readonly ReleaseChannel[] = [
-  'stable',
-  'rc',
-  'hourly',
-  'daily',
-  'adhoc'
-]
+export const RELEASE_CHANNELS: readonly ReleaseChannel[] = ['stable', 'rc', 'hourly', 'adhoc']
 
 export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = {
   stable: 'Stable',
   rc: 'RC',
   hourly: 'Hourly',
-  daily: 'Daily',
   adhoc: 'Adhoc'
 }
 
 /** Keep dev tags out of the 10-entry main releases feed, where hourlies would evict stable/RC updates. */
 export const MAIN_RELEASE_REPO = RELEASE_SOURCE.channels.stable
 export const HOURLY_RELEASE_REPO = releaseRepoForChannel('hourly')
-export const DAILY_RELEASE_REPO = releaseRepoForChannel('daily')
 export const ADHOC_RELEASE_REPO = releaseRepoForChannel('adhoc')
 
 /** The dev channels, each published to its own repo rather than the main one. */
-const DEDICATED_REPO_CHANNELS = ['hourly', 'daily', 'adhoc'] as const
+const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
 
 export type DedicatedRepoChannel = (typeof DEDICATED_REPO_CHANNELS)[number]
 
@@ -39,7 +31,6 @@ const CHANNEL_RELEASE_REPOS: Record<ReleaseChannel, string> = {
   stable: MAIN_RELEASE_REPO,
   rc: releaseRepoForChannel('rc'),
   hourly: HOURLY_RELEASE_REPO,
-  daily: DAILY_RELEASE_REPO,
   adhoc: ADHOC_RELEASE_REPO
 }
 
@@ -60,26 +51,37 @@ export function hasDedicatedReleaseRepo(channel: ReleaseChannel): channel is Ded
   )
 }
 
-/** Repository separation does not imply platform availability; dev workflows publish macOS/Windows, while Linux retains stable/RC. */
+/** Repository separation does not imply platform availability; dev workflows publish macOS, Windows x64, and Linux. */
 const DEV_CHANNEL_PLATFORMS: Readonly<Record<DedicatedRepoChannel, readonly NodeJS.Platform[]>> = {
-  hourly: ['darwin', 'win32'],
-  daily: ['darwin', 'win32'],
-  adhoc: ['darwin', 'win32']
+  hourly: ['darwin', 'win32', 'linux'],
+  adhoc: ['darwin', 'win32', 'linux']
 }
 
 /** Shared availability copy must stay aligned with the platform table. */
-export const DEV_CHANNEL_PLATFORM_LABEL = 'macOS and Windows'
+export const DEV_CHANNEL_PLATFORM_LABEL = 'macOS, Windows, and Linux'
+
+/** electron-builder publish channel for native Windows ARM64; x64 (including under ARM emulation) keeps `latest`. */
+export const WINDOWS_ARM64_UPDATE_CHANNEL = 'latest-arm64'
+
+function isWindowsArm64Build(platform: NodeJS.Platform, arch: string | undefined): boolean {
+  return platform === 'win32' && arch === 'arm64'
+}
 
 /** Share platform gating across picker and update checks. */
 export function isChannelSupportedOnPlatform(
   channel: ReleaseChannel,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  arch?: string
 ): boolean {
   if (!isReleaseChannelEnabled(channel)) {
     return false
   }
   if (!hasDedicatedReleaseRepo(channel)) {
     return true
+  }
+  // Dev workflows build Windows x64 only.
+  if (isWindowsArm64Build(platform, arch)) {
+    return false
   }
   return DEV_CHANNEL_PLATFORMS[channel].includes(platform)
 }
@@ -110,10 +112,7 @@ export function normalizeTagToVersion(tag: string): string {
 /** Timestamp versions prevent electron-updater treating successive builds as identical (1.4.160-hourly.202607281400). */
 const HOURLY_VERSION = /^\d+\.\d+\.\d+-hourly\.(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/
 
-/** Minute-stamped daily versions also permit unique forced recuts later the same day. */
-const DAILY_VERSION = /^\d+\.\d+\.\d+-daily\.(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/
-
-/** Use second-resolution adhoc stamps: concurrent branch dispatches lack hourly/daily serialization and can collide within a minute. */
+/** Use second-resolution adhoc stamps: concurrent branch dispatches lack hourly serialization and can collide within a minute. */
 const ADHOC_VERSION = /^\d+\.\d+\.\d+-adhoc\.(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/
 
 /** Anchor the whole version so garbage prefixes cannot parse as valid build stamps. */
@@ -142,10 +141,6 @@ export function isHourlyVersion(version: string): boolean {
   return HOURLY_VERSION.test(normalizeTagToVersion(version))
 }
 
-export function isDailyVersion(version: string): boolean {
-  return DAILY_VERSION.test(normalizeTagToVersion(version))
-}
-
 export function isAdhocVersion(version: string): boolean {
   return ADHOC_VERSION.test(normalizeTagToVersion(version))
 }
@@ -154,21 +149,13 @@ export function parseHourlyVersionStamp(version: string): Date | null {
   return parseStampedVersion(version, HOURLY_VERSION)
 }
 
-export function parseDailyVersionStamp(version: string): Date | null {
-  return parseStampedVersion(version, DAILY_VERSION)
-}
-
 export function parseAdhocVersionStamp(version: string): Date | null {
   return parseStampedVersion(version, ADHOC_VERSION)
 }
 
 /** Read any dev build timestamp so picker rows need no per-channel branching. */
 export function parseDevBuildStamp(version: string): Date | null {
-  return (
-    parseHourlyVersionStamp(version) ??
-    parseDailyVersionStamp(version) ??
-    parseAdhocVersionStamp(version)
-  )
+  return parseHourlyVersionStamp(version) ?? parseAdhocVersionStamp(version)
 }
 
 export function getVersionChannel(version: string): ReleaseChannel | null {
@@ -178,9 +165,6 @@ export function getVersionChannel(version: string): ReleaseChannel | null {
   }
   if (isHourlyVersion(normalized)) {
     return 'hourly'
-  }
-  if (isDailyVersion(normalized)) {
-    return 'daily'
   }
   if (isAdhocVersion(normalized)) {
     return 'adhoc'
@@ -211,16 +195,26 @@ const PLATFORM_UPDATE_MANIFESTS: Partial<Record<NodeJS.Platform, readonly string
   linux: ['latest-linux.yml', 'latest-linux-arm64.yml']
 }
 
-export function getUpdateManifestNamesForPlatform(platform: NodeJS.Platform): readonly string[] {
+export function getUpdateManifestNamesForPlatform(
+  platform: NodeJS.Platform,
+  arch?: string
+): readonly string[] {
+  if (isWindowsArm64Build(platform, arch)) {
+    return [`${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+  }
+  if (platform === 'linux' && arch) {
+    return [arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${arch}.yml`]
+  }
   return PLATFORM_UPDATE_MANIFESTS[platform] ?? []
 }
 
 /** True when the release carries an artifact this platform's updater can install. */
 export function hasInstallableArtifactForPlatform(
   platform: NodeJS.Platform,
-  assetNames: readonly string[]
+  assetNames: readonly string[],
+  arch?: string
 ): boolean {
-  const manifests = getUpdateManifestNamesForPlatform(platform)
+  const manifests = getUpdateManifestNamesForPlatform(platform, arch)
   // Unknown platforms should fail with a download explanation rather than an empty picker.
   if (manifests.length === 0) {
     return true
@@ -235,11 +229,23 @@ const PLATFORM_INSTALLER_PATTERNS: Partial<Record<NodeJS.Platform, RegExp>> = {
   linux: /\.AppImage$/i
 }
 
+/** Kept off the x64 `windows-setup.exe` suffix so shipped x64 pickers never match it. */
+const WINDOWS_ARM64_INSTALLER_PATTERN = /windows-setup-arm64\.exe$/i
+const LINUX_ARM64_INSTALLER_PATTERN = /linux-arm64\.AppImage$/i
+const LINUX_X64_INSTALLER_PATTERN = /linux\.AppImage$/i
+
 export function findInstallerAssetName(
   platform: NodeJS.Platform,
-  assetNames: readonly string[]
+  assetNames: readonly string[],
+  arch?: string
 ): string | null {
-  const pattern = PLATFORM_INSTALLER_PATTERNS[platform]
+  const pattern = isWindowsArm64Build(platform, arch)
+    ? WINDOWS_ARM64_INSTALLER_PATTERN
+    : platform === 'linux' && arch === 'arm64'
+      ? LINUX_ARM64_INSTALLER_PATTERN
+      : platform === 'linux' && arch === 'x64'
+        ? LINUX_X64_INSTALLER_PATTERN
+        : PLATFORM_INSTALLER_PATTERNS[platform]
   if (!pattern) {
     return null
   }

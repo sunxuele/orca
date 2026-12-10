@@ -18,6 +18,8 @@ import {
 import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
 import { readStructuredAgentSessionRecord } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { clearClosedTeamMail, noticeUnreadMailNotContinued } from './worker-follow-up-mail-notice'
+import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
+import { armRestoredHeldDispatchMail } from './send-delivery-hold'
 import {
   planWorkerFollowUp,
   startWorkerFollowUp,
@@ -26,6 +28,7 @@ import {
 import { captureReportedWorkerResumeSession } from '../worker/follow-up/worker-resume-session-capture'
 import { reportedWorkerOutcome } from '../worker/start/worker-start-receipt'
 import { afterWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
+import { failedWorkerChatAttachment } from '../../../../orchestration/db/worker-dispatch/restart-cut-worker-start'
 
 /** After a report settles (or replays): save the worker's conversation, then continue mail it never read. */
 export function followThroughWorkerReport(
@@ -79,13 +82,13 @@ async function continueUnreadMail(
   }
   const worker = db.getWorkerDispatch(dispatchId)
   if (worker?.state === 'stopped') {
-    // Orca does not restart a stopped worker on its own; the next send carries its mail.
+    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
     return
   }
   if (
-    worker?.state === 'starting' &&
-    worker.runtime_epoch &&
-    worker.runtime_epoch !== runtime.getRuntimeId()
+    worker?.runtime_epoch &&
+    worker.runtime_epoch !== runtime.getRuntimeId() &&
+    (worker.state === 'starting' || failedWorkerChatAttachment(worker))
   ) {
     if (worker.agent_terminal_handle) {
       // Its agent may still run, so only the coordinator can tell whether to retry.
@@ -280,6 +283,7 @@ export function continueAllUnreadWorkerMail(
     for (const dispatchId of listDispatchesWithFollowUpMail(db)) {
       continueUnreadWorkerMail(runtime, db, dispatchId)
     }
+    armRestoredHeldDispatchMail(runtime, db)
   } catch (error) {
     // A database closed before this ran (shutdown, tests) has nothing left to continue.
     console.warn('[orchestration] restored worker mail was not scanned', error)

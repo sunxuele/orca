@@ -1,11 +1,23 @@
 import type { AgentSessionOptionCatalog } from './agent-session-option-catalog-types'
-import { parseDshCatalogModels } from '../model-catalog/dsh-model-list-probe'
 
-/** DSH models are discovered from its composed profile at runtime. */
-export const DSH_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
+// DSH ACP advertises model-specific reasoning_effort options; '' maps to 'default' in DSH_ACP_DIALECT.
+export const DSH_EFFORT_LEVELS: readonly string[] = [
+  'default',
+  'none',
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max'
+] as const
+
+// Why: DSH supports session-only model/effort overrides natively over ACP chat, not via CLI flags.
+export const DSH_LAUNCH_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
   models: [],
-  modelApply: { launchArgs: () => [] },
+  modelApply: {},
   unknownModelOptions: [
     {
       id: 'effort',
@@ -13,21 +25,10 @@ export const DSH_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       category: 'thought_level',
       kind: {
         type: 'select',
-        choices: [
-          { value: 'off', label: 'Off' },
-          { value: 'low', label: 'Low' },
-          { value: 'medium', label: 'Medium' },
-          { value: 'high', label: 'High' },
-          { value: 'xhigh', label: 'XHigh' },
-          { value: 'max', label: 'Max' }
-        ],
-        defaultValue: 'max'
+        choices: DSH_EFFORT_LEVELS.map((level) => ({ value: level, label: level })),
+        defaultValue: ''
       },
-      apply: { launchArgs: () => [] }
+      apply: {}
     }
-  ],
-  listModels: {
-    command: 'dsh-tui dsh --profile dsh-tui --dump-config',
-    parse: parseDshCatalogModels
-  }
+  ]
 }

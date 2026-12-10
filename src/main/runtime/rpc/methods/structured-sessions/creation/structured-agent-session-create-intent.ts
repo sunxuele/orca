@@ -20,6 +20,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  userConversationName?: string
   agentTeam?: AgentTeamSelection
   agentTeamTemplate?: AgentTeamTemplate
 }): string {
@@ -35,6 +36,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
       firstMessage: params.firstMessage,
       optionsMode: params.optionsMode,
       options: params.options,
+      userConversationName: params.userConversationName,
       agentTeam: params.agentTeam,
       agentTeamTemplate: params.agentTeamTemplate
     }

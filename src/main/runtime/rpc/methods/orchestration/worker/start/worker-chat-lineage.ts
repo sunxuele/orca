@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isTeamScheduler } from '../../../../../orchestration/team/team-authority'
 import type { RpcContext } from '../../../../core'
+import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
 import { isInBotHome } from '../../../../../../bots/bot-home-membership'
 import {
   sessionCallerOf,
@@ -106,11 +107,13 @@ async function recordTerminalFallbackOnItem(
 }
 
 // A failed start reports a terminal mode too, but started nothing to note.
-const TerminalFallbackReceipt = z.object({
-  dispatchId: z.string(),
-  state: z.enum(['ready', 'starting']),
-  mode: z.object({ mode: z.string(), detail: z.string() })
-})
+const TerminalFallbackReceipt = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string(),
+    state: z.enum(['ready', 'starting']),
+    mode: z.object({ mode: z.string(), detail: z.string() })
+  })
+)
 export function noteTerminalFallbackOnItem(
   ...args: Parameters<typeof recordTerminalFallbackOnItem>
 ): Promise<void> {
