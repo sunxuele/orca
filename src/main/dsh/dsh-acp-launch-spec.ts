@@ -1,4 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
@@ -12,6 +11,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
+import { discardDshAcpListingSession } from './dsh-acp-listing-session'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -62,19 +62,6 @@ function dshInstallDirectories(input: {
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
-/** Redirects a listing session's persistence to Orca's temp folder so user history stays untouched. */
-async function dshListingSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
-  const sessionsRoot = join(folder, 'sessions')
-  await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
-  const patchPath = join(folder, 'listing-persistence.patch.json')
-  const patch = JSON.stringify([
-    { id: 'session-persistence-jsonl', config: { root: sessionsRoot } },
-    { id: 'session-query-sqlite', disabled: true }
-  ])
-  await writeFile(patchPath, patch, { mode: 0o600 })
-  return [...args, '--patch', patchPath]
-}
-
 const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
 
 // DSH reads this for its sandbox and approval policy; Chat permissions come from Orca.
@@ -123,7 +110,8 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: dshListingSessionFolderArgs
+    // A --patch redirect hides the providers composed in the user's DSH profile.
+    discardSession: discardDshAcpListingSession
   },
   modelConfigFiles: ({ env, homePath }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)

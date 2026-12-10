@@ -12,6 +12,7 @@ import { resolveProviderChildEnv } from '../provider-process/provider-process-la
 import { structuredAgentLaunchEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { composeStructuredLaunch } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { DSH_LAUNCH_SPEC, scrubDshAcpEnvironment } from './dsh-acp-launch-spec'
+import { discardDshAcpListingSession } from './dsh-acp-listing-session'
 
 const folders: string[] = []
 afterEach(() => {
@@ -23,6 +24,22 @@ function tempDir(prefix: string): string {
   folders.push(dir)
   return dir
 }
+
+describe('DSH ACP model listing', () => {
+  it('lists without a persistence patch and discards its private session afterwards', () => {
+    const discovery = DSH_LAUNCH_SPEC.modelDiscovery
+    if (discovery.kind !== 'session') {
+      throw new Error('DSH lists models from a session')
+    }
+    expect(discovery.argsInSessionFolder).toBeUndefined()
+    expect(discovery.discardSession).toBe(discardDshAcpListingSession)
+    expect(discovery.inPrivateFolder).toBe(true)
+    expect(DSH_LAUNCH_SPEC.args({ fullAccess: false, pluginDirs: [] })).toEqual([
+      '--profile',
+      'acp'
+    ])
+  })
+})
 
 describe('DSH ACP environment isolation (#58846)', () => {
   it('scrubs DSH_PERMISSION_MODE and invalid env keys across chat, agentDefaultEnv, host env, and bot sessionEnv', async () => {
