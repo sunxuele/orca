@@ -6,7 +6,7 @@ import {
 } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow, DispatchStatus } from '../db/orchestration-records'
-import type { TeamPlan } from './team-store'
+import type { TeamPlan } from './team-plan-types'
 
 export type TeamReuseTarget = {
   plan: TeamPlan

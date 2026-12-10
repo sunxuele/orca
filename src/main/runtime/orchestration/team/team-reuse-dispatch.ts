@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow, DispatchStatus } from '../db/orchestration-records'
-import type { TeamPlan } from './team-store'
+import type { TeamPlan } from './team-plan-types'
 
 export function stepTaskIds(step: TeamPlan['steps'][number]) {
   return [...step.history.map((attempt) => attempt.taskId), step.taskId]

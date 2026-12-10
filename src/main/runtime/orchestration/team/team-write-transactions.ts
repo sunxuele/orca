@@ -6,7 +6,7 @@ import type { OrchestrationSessionCaller } from '../addressing/orchestration-cal
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 import { changeTeamPlan, createTeamPlan, requireCoordinatorPlan } from './team-plan-transitions'
-import { rememberTeamRequest, teamPlanForTask } from './team-store'
+import { rememberTeamRequest, teamPlanForTask } from './team-store-worker'
 import { writeTeamPlanInWorker } from './team-store-writes'
 import type {
   TeamCommandResult,

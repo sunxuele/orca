@@ -23,24 +23,19 @@ import {
   readWorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
 import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
-import type { OrchestrationDbConnection } from '../orchestration-db'
+import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
   OrchestrationReaderRequest,
+  OrchestrationReaderResponse,
   OrchestrationReads
 } from './orchestration-reader-protocol'
-import type {
-  OrchestrationTeamWrite,
-  OrchestrationWorkerRequest,
-  OrchestrationWorkerResponse,
-  OrchestrationWriterRequest
-} from './orchestration-writer-protocol'
+import type { OrchestrationTeamWrite } from './orchestration-writer-protocol'
+import { runTeamWriteOnMain } from '../../team/team-write-main'
 
 const WORKER_ENTRY_FILENAME = 'orchestration-reader-entry.js'
 // A read's budget from dispatch: a cold open plus main's own 5 s lock wait.
 const READ_TIMEOUT_MS = 10_000
-// A team transaction may settle a Dispatch and its mailbox effects; give its write lock room.
-const WRITE_TIMEOUT_MS = 30_000
 // Outlives the connector's 10 s poll, so a polling runtime keeps one warm thread.
 const IDLE_TEARDOWN_MS = 60_000
 const MAX_QUEUED_READS = 100
@@ -91,8 +86,8 @@ export function orchestrationDbFile(connection: OrchestrationDbConnection): stri
 
 export class OrchestrationReaderClient {
   private readonly queue: WorkerThreadRequestQueue<
-    OrchestrationWorkerRequest,
-    OrchestrationWorkerResponse
+    OrchestrationReaderRequest,
+    OrchestrationReaderResponse
   >
   private readonly files = new WeakMap<OrchestrationDbConnection, string>()
 
@@ -106,7 +101,7 @@ export class OrchestrationReaderClient {
       maxConsecutiveDeaths: 2,
       queueCap: {
         maxQueuedCalls: MAX_QUEUED_READS,
-        describeFull: () => 'too many waiting orchestration DB calls refused'
+        describeFull: (request) => `too many waiting reads, ${request.read} refused`
       },
       // A timed-out read can still be inside SQLite; never start a second thread beside it.
       awaitRetirement: true,
@@ -145,23 +140,9 @@ export class OrchestrationReaderClient {
     return response.value as OrchestrationReads[K]['value']
   }
 
-  /** A team write runs on the worker's writable connection, so its transaction never blocks main. */
-  async writeTeam(
-    connection: OrchestrationDbConnection,
-    write: OrchestrationTeamWrite
-  ): Promise<unknown> {
-    const path = this.pathFor(connection)
-    if (!path) {
-      throw new Error('Team writes require a file-backed orchestration database')
-    }
-    const response = await this.queue.dispatch(
-      (id): OrchestrationWriterRequest => ({ id, path, write }),
-      WRITE_TIMEOUT_MS
-    )
-    if (!response.ok) {
-      throw new Error(response.error)
-    }
-    return response.value
+  /** Team writes validate with Zod, so they stay on main instead of entering the Zod-free reader graph. */
+  async writeTeam(connection: OrchestrationDb, write: OrchestrationTeamWrite): Promise<unknown> {
+    return runTeamWriteOnMain(connection, write)
   }
 
   private pathFor(connection: OrchestrationDbConnection): string {

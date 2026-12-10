@@ -83,28 +83,4 @@ export const TeamRerunParams = z.strictObject({
 })
 export type TeamOperationInput = z.infer<typeof TeamOperation>
 
-/** 校验依赖引用和有向无环图，返回稳定的拓扑顺序。 */
-export function orderedTeamSteps(steps: z.infer<typeof step>[]) {
-  const keys = new Set(steps.map((row) => row.key))
-  if (
-    keys.size !== steps.length ||
-    steps.some((row) => row.dependsOn.some((key) => !keys.has(key)))
-  ) {
-    throw new Error('Step keys must be unique and all dependencies must exist')
-  }
-  const ordered: typeof steps = []
-  const remaining = new Map(steps.map((row) => [row.key, row]))
-  while (remaining.size) {
-    const ready = [...remaining.values()].filter((row) =>
-      row.dependsOn.every((key) => !remaining.has(key))
-    )
-    if (!ready.length) {
-      throw new Error('Team plan dependencies contain a cycle')
-    }
-    for (const row of ready) {
-      ordered.push(row)
-      remaining.delete(row.key)
-    }
-  }
-  return ordered
-}
+export { orderedTeamSteps } from './team-step-order'

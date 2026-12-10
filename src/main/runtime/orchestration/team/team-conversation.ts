@@ -2,7 +2,7 @@ import type { RpcContext } from '../../rpc/core'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { chooseWorkerFollowUpPlacement } from '../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-choice'
 import type { WorkerFollowUp } from '../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'
-import type { TeamPlan } from './team-store'
+import type { TeamPlan } from './team-plan-types'
 import { assertTeamReuseTarget, type TeamReuseTarget } from './team-reuse-target'
 
 /** 列出主 Agent 所属计划中的已结算会话，保留每次派发和任务的关联。 */

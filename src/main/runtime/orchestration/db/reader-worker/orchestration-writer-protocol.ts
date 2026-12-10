@@ -2,7 +2,7 @@
 import type { RepoAgentTeam } from '../../../../../shared/repository/repo-agent-team'
 import type { TeamOperationInput } from '../../../../../shared/rpc-contract/orchestration/team-params'
 import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
-import type { TeamPlan, TeamSessionBinding } from '../../team/team-store'
+import type { TeamPlan, TeamSessionBinding } from '../../team/team-plan-types'
 
 import type {
   OrchestrationReaderRequest,

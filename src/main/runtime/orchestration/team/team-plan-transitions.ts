@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { OrchestrationSessionCaller } from '../addressing/orchestration-caller-identity'
 import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
-import {
-  orderedTeamSteps,
-  type TeamOperationInput
-} from '../../../../shared/rpc-contract/orchestration/team-params'
+import { orderedTeamSteps } from '../../../../shared/rpc-contract/orchestration/team-step-order'
+import type { TeamOperationInput } from '../../../../shared/rpc-contract/orchestration/team-params'
 import { generateId } from '../db/generated-id'
 import { getActiveDispatchForTask } from '../db/dispatch-context/task-dispatch-reconciliation'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { readTeamPlans, registerTeamTask, type TeamPlan } from './team-store'
+import type { TeamPlan } from './team-plan-types'
+import { readTeamPlans, registerTeamTask } from './team-store-worker'
 import {
   pinTeamReuseStep,
   resolveNewPlanStepReuse,

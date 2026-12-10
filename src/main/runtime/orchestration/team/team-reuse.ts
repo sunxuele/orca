@@ -1,7 +1,8 @@
 import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchStatus } from '../db/orchestration-records'
-import { readTeamPlans, type TeamPlan } from './team-store'
+import type { TeamPlan } from './team-plan-types'
+import { readTeamPlans } from './team-store-worker'
 import { latestDispatch, sourceDispatchForStep, stepTaskIds } from './team-reuse-dispatch'
 import { assertTeamReuseTarget, type TeamReuseTarget } from './team-reuse-target'
 

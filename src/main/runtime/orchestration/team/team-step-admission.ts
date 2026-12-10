@@ -2,7 +2,7 @@ import {
   AGENT_TEAM_DEFAULT_PARALLEL_STEPS,
   AGENT_TEAM_MAX_PARALLEL_STEPS
 } from '../../../../shared/repository/repo-agent-team'
-import type { TeamPlan } from './team-store'
+import type { TeamPlan } from './team-plan-types'
 
 type TeamStep = TeamPlan['steps'][number]
 type TeamWorker = TeamPlan['team']['workers'][number]

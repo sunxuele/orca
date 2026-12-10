@@ -2,14 +2,12 @@
 // read-back checks, so only the worker thread opens the synchronous SQLite connection for them.
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
+import type { TeamPlan, TeamSessionBinding } from './team-plan-types'
 import {
   installTeamBindingStore,
   installTeamStore,
-  readTeamSessionBinding,
-  TeamSessionBindingState,
-  type TeamPlan,
-  type TeamSessionBinding
-} from './team-store'
+  readTeamSessionBinding
+} from './team-store-worker'
 
 /** First write wins: a retry of the same create must replay the team the session started with. */
 export function writeTeamSessionBindingInWorker(
@@ -17,7 +15,7 @@ export function writeTeamSessionBindingInWorker(
   binding: TeamSessionBinding
 ): TeamSessionBinding {
   installTeamBindingStore(db)
-  const normalized = TeamSessionBindingState.parse(binding)
+  const normalized = binding
   runLifecycleWriteTransaction(db.db, 'team_session_binding', () => {
     db.db
       .prepare(

@@ -1,5 +1,5 @@
 import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
-import { teamPlanForTask } from '../../team/team-store'
+import { teamPlanForTask } from '../../team/team-store-worker'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { settleActiveDispatchesForTask } from './dispatch-completion'
