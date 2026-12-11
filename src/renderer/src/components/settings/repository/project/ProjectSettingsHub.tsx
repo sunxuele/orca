@@ -225,7 +225,7 @@ export function ProjectSettingsHub({
           title={t('settings.project.hub.agents', 'Agent trust & browser')}
           description={t(
             'settings.project.hub.agentsDesc',
-            'Folder trust policy and shared browser profile'
+            'Folder trust policy, shared browser profile, and default agent team'
           )}
           onClick={() => onOpenSubpage('agents')}
         />

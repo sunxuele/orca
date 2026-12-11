@@ -3004,7 +3004,7 @@
         "workspaceHostsGroupDesc": "Host-specific checkouts, worktree defaults, and local preferences.",
         "worktreesDesc": "Shared paths, sparse checkout presets, and formatter",
         "hostsDesc": "Host setups and local runtime preferences",
-        "agentsDesc": "Folder trust policy and shared browser profile",
+        "agentsDesc": "Folder trust policy, shared browser profile, and default agent team",
         "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings"
       },
       "general": {

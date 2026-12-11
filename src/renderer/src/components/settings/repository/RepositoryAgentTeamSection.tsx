@@ -27,7 +27,7 @@ export function RepositoryAgentSections(props: {
 }
 
 /** Project-level default only; template editing lives in global orchestration settings. */
-function RepositoryAgentTeamDefaultSection({
+export function RepositoryAgentTeamDefaultSection({
   repo,
   updateRepo,
   forceVisible
