@@ -1,5 +1,5 @@
 import { pipeline, Transform, type Readable } from 'node:stream'
-import { zstdDecompressSync } from 'node:zlib'
+import { zstdDecompress } from 'node:zlib'
 
 /** Cap decompressed transcript output so a small `.jsonl.zst` cannot exhaust CPU or memory. */
 export const MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES = 64 * 1024 * 1024
@@ -84,6 +84,13 @@ function zstdFrameLength(buffer: Buffer): number | null {
   }
 }
 
+/** One whole frame on the libuv threadpool, so transcript decoding never blocks the event loop. */
+function decompressZstdFrame(frame: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    zstdDecompress(frame, (error, decoded) => (error ? reject(error) : resolve(decoded)))
+  })
+}
+
 class ConcatenatedZstdDecoder extends Transform {
   private pending: Buffer = Buffer.alloc(0)
   private decompressedBytes = 0
@@ -97,6 +104,17 @@ class ConcatenatedZstdDecoder extends Transform {
     _encoding: BufferEncoding,
     callback: (error?: Error | null) => void
   ): void {
+    void this.decodeFrames(chunk, callback).catch((error: unknown) => {
+      if (!this.destroyed) {
+        callback(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  }
+
+  private async decodeFrames(
+    chunk: Buffer,
+    callback: (error?: Error | null) => void
+  ): Promise<void> {
     let pending = this.pending.length > 0 ? Buffer.concat([this.pending, chunk]) : chunk
     for (;;) {
       const frameLength = zstdFrameLength(pending)
@@ -112,9 +130,13 @@ class ConcatenatedZstdDecoder extends Transform {
       }
       let decoded: Buffer
       try {
-        decoded = zstdDecompressSync(pending.subarray(0, frameLength))
+        decoded = await decompressZstdFrame(pending.subarray(0, frameLength))
       } catch (error) {
         callback(error instanceof Error ? error : new Error(String(error)))
+        return
+      }
+      // A consumer that closed the stream mid-frame has already released its resources.
+      if (this.destroyed) {
         return
       }
       this.decompressedBytes += decoded.length

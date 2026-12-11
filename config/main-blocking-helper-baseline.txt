@@ -1166,6 +1166,8 @@
 3 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-create.ts
 1 src/main/runtime/orchestration/mailbox/questions/question-reconcile.ts # one savepoint per agent-question notice, around orchestration DB writes that were already synchronous, so the notice and its record commit together
 1 src/main/runtime/orchestration/mailbox/senders/sender-dispatch-launch.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+2 src/main/runtime/orchestration/team/team-store-writes.ts # team plan and binding writes share the lifecycle write transaction every orchestration writer runs on main; their reuse check reads the structured-session projection (Zod), which the Zod-free reader worker cannot load
+2 src/main/runtime/orchestration/team/team-write-transactions.ts # team command and report writes, same main-thread lifecycle transaction and Zod-free reader-worker constraint as team-store-writes
 2 src/main/runtime/orchestration/workers/lifecycle/context-only-dispatch-release.ts
 1 src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement.ts # one savepoint per worker turn that ended on an unrecoverable provider failure, around orchestration DB writes that were already synchronous, so the settlement and its mail commit together
