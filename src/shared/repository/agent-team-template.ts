@@ -20,6 +20,9 @@ export type AgentTeamTemplates = z.infer<typeof agentTeamTemplatesSchema>
 
 export const EMPTY_AGENT_TEAM_TEMPLATES: AgentTeamTemplate[] = []
 
+/** Settings anchor so a project can deep-link to the global template editor. */
+export const AGENT_TEAM_TEMPLATES_SETTINGS_ANCHOR_ID = 'orchestration-agent-team-templates'
+
 export type AgentTeamSettings = {
   /** Global templates; projects reference an id and conversations snapshot the resolved team. */
   agentTeamTemplates?: AgentTeamTemplate[]

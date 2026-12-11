@@ -222,7 +222,7 @@ export function ProjectSettingsSubpageView(
       break
     case 'agents':
       content = (
-        <SettingsGroup title={t('settings.project.hub.agents', 'Agent trust & browser')}>
+        <SettingsGroup title={t('settings.project.hub.agents', 'Agent trust, browser & team')}>
           <RepositoryAgentTrustSection repo={repo} updateRepo={updateSelectedRepo} forceVisible />
           <RepositoryBrowserProfileSection
             repo={repo}

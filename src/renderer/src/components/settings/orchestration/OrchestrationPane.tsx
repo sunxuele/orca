@@ -26,6 +26,7 @@ import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettin
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { AgentTeamTemplatesSetting } from '../repository/AgentTeamTemplatesSetting'
+import { AGENT_TEAM_TEMPLATES_SETTINGS_ANCHOR_ID } from '../../../../../shared/repository/agent-team-template'
 
 const EXAMPLE_ICONS = {
   handoff: ArrowRightLeft,
@@ -156,7 +157,9 @@ export function OrchestrationPane({
             updateSettings={updateSettings}
           />
         ) : null}
-        <AgentTeamTemplatesSetting settings={settings} updateSettings={updateSettings} />
+        <div id={AGENT_TEAM_TEMPLATES_SETTINGS_ANCHOR_ID}>
+          <AgentTeamTemplatesSetting settings={settings} updateSettings={updateSettings} />
+        </div>
       </SettingsGroup>
 
       {/* COMPAT(wsl-bridge): removed when WSL runs as an orcad host. */}
