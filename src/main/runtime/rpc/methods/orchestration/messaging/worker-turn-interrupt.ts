@@ -152,7 +152,10 @@ export function interruptWorkerTurnAndNudge(
         ) {
           acknowledged.delete(sessionId)
         }
-        deliver()
+        // A failed abort leaves the turn running: the idle edge delivers only after it ends.
+        if (!stillInTurn) {
+          deliver()
+        }
       }
     )
     .finally(() => {

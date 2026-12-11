@@ -26,6 +26,21 @@ function acpTurnInFlight(session: AcpStoppableSession): boolean {
   return session.turns.running || session.lane.openTurnId !== null
 }
 
+/** A named cancel may fall back to the lane's turn unless the caller requires the journal turn. */
+export function acpNamedTurnMatches(
+  turnId: string | undefined,
+  journalTurnId: string | null,
+  liveTurnId: string | null,
+  requireLiveTurn?: true
+): boolean {
+  if (turnId === undefined) {
+    return true
+  }
+  return requireLiveTurn === true
+    ? journalTurnId === turnId
+    : liveTurnId === null || liveTurnId === turnId
+}
+
 /** Stop reaches a running turn, held steers, or requests from the agent's own work. */
 export function acpStopHasWork(session: AcpStoppableSession): boolean {
   return acpTurnInFlight(session) || session.turns.holdsSteers || session.prompts.size > 0

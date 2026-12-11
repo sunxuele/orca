@@ -7,7 +7,7 @@ import {
   type TerminalTurnStopLease,
   type TerminalTurnStopTarget
 } from './terminal-turn-stops'
-import { agentTurnStopWrite } from '../../../../shared/terminal/input/agent-smart-keys'
+import { agentTurnStopWrites } from '../../../../shared/terminal/input/agent-smart-keys'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   INTERRUPT_UNAVAILABLE,
@@ -16,7 +16,7 @@ import {
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { readExactAgentForeground } from '../wait/launched-agent-foreground'
 import { writeOrchestrationPointerWithSettlement } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-pty-write'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { pressPacedTerminalTurnStop } from './terminal-turn-stop-press'
 import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
 import { ptyTuiIdleEvidence } from '../wait/tui-idle-evidence-source'
 import {
@@ -282,7 +282,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     return (
       !!pty &&
       (hookOnlyAgy || !pty.lastAgentStatusEndedTurn) &&
-      agentTurnStopWrite(this.getPaneTerminalAgent(target.ptyId)) !== null &&
+      agentTurnStopWrites(this.getPaneTerminalAgent(target.ptyId)) !== null &&
       startedAt !== null &&
       (lastInputAt === null || lastInputAt < startedAt) &&
       !this.orchestrationMailboxPointerDelivery.hasFlight(target.ptyId) &&
@@ -291,52 +291,35 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     )
   }
 
-  /** One write, never retried: only a refused write proves no byte left, so only it ends the hold early;
-   *  an unverifiable or rejected one keeps the deadline. Anything failing before the write releases. */
+  /** Known Stop keys, paced; every key re-proves foreground, fence, mailbox and turn. */
   private async pressTerminalTurnStop({ route, target, lease }: ArmedTurnStop): Promise<void> {
     const agent = this.getPaneTerminalAgent(target.ptyId)
-    const key = agentTurnStopWrite(agent)
-    // The agent itself must be in front: a shell, or a program the agent started, gets no Esc.
-    let foreground =
-      key && isTuiAgent(agent)
-        ? await readExactAgentForeground(this, this.ptyController, target.ptyId, agent)
-        : 'unknown'
-    if (
-      foreground === 'agent' &&
-      agent === 'antigravity' &&
-      !this.readCurrentTrustedScreen(target.ptyId)
-    ) {
-      await this.catchUpTrustedScreen(target.ptyId)
-      foreground = await readExactAgentForeground(this, this.ptyController, target.ptyId, agent)
-    }
-    // Every binding is read again: the Dispatch, its mailbox or the turn may have moved meanwhile.
-    const current = foreground === 'agent' ? this.resolveTurnStopTarget(route) : null
-    if (
-      !key ||
-      !current ||
-      current.ptyId !== target.ptyId ||
-      current.processIncarnation !== target.processIncarnation ||
-      // A hook turn that appeared or changed during the read may be a newer turn.
-      current.hookStartedAt !== target.hookStartedAt ||
-      !lease.holds() ||
-      !this.ownsTurnStopMailbox(current) ||
-      !this.mayPressTerminalTurnStop(current, true)
-    ) {
+    const keys = agentTurnStopWrites(agent)
+    if (!keys) {
       lease.release(agent === 'antigravity')
       return
     }
-    let settlement: WriteSettlement
-    try {
-      settlement = await writeOrchestrationPointerWithSettlement({
-        ptyId: target.ptyId,
-        data: key,
-        controller: this.ptyController
-      })
-    } catch {
-      return
-    }
-    if (settlement.outcome === 'refused') {
-      lease.release()
-    }
+    const tuiAgent = isTuiAgent(agent) ? agent : null
+    await pressPacedTerminalTurnStop({
+      agent,
+      keys,
+      target,
+      lease,
+      foreground: () =>
+        tuiAgent
+          ? readExactAgentForeground(this, this.ptyController, target.ptyId, tuiAgent)
+          : Promise.resolve('unknown'),
+      hasTrustedScreen: () => Boolean(this.readCurrentTrustedScreen(target.ptyId)),
+      catchUp: () => this.catchUpTrustedScreen(target.ptyId),
+      resolveTarget: () => this.resolveTurnStopTarget(route),
+      ownsMailbox: (current) => this.ownsTurnStopMailbox(current),
+      mayPress: (current) => this.mayPressTerminalTurnStop(current, true),
+      write: (data) =>
+        writeOrchestrationPointerWithSettlement({
+          ptyId: target.ptyId,
+          data,
+          controller: this.ptyController
+        })
+    })
   }
 }

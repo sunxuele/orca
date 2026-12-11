@@ -120,19 +120,23 @@ const STATE_KEYS: Record<
   }
 }
 
-/** The bytes of a working agent's Stop key when one write presses it; null when it has none or
- *  needs paced presses (OpenCode's Esc Esc). */
-export function agentTurnStopWrite(agentId: string | null | undefined): string | null {
+/** The writes of a working agent's Stop key, in order; null when it has none. OpenCode needs
+ *  two paced Esc presses, which the caller must space by AGENT_SMART_KEY_STEP_MS. */
+export function agentTurnStopWrites(agentId: string | null | undefined): readonly string[] | null {
   // Antigravity has no phone smart-key row, but single Esc cancels an active turn.
   if (agentId === 'antigravity') {
-    return ESC
+    return [ESC]
   }
   const agent = resolveNativeChatTranscriptAgent(agentId)
+  // Copilot's shared user interrupt is a second same-turn Escape; it has no phone smart-key row.
+  if (agent === 'copilot') {
+    return [ESC, ESC]
+  }
   const stop =
     agent === 'claude' || agent === 'codex' || agent === 'opencode'
       ? STATE_KEYS[agent].working?.find((key) => key.name === 'stop')
       : undefined
-  return stop?.writes.length === 1 ? (stop.writes[0] ?? null) : null
+  return stop && stop.writes.length > 0 ? stop.writes : null
 }
 
 function questionKeys(

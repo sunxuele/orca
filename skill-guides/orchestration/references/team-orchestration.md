@@ -48,15 +48,15 @@ is the resolved coordinator handle and `body` is the operation below. Orca's own
 `orchestration.teamRerun` with `{session, body}`, which only accepts an authenticated user interface;
 agents use the CLI `rerun` operation.
 
-| Operation  | Purpose                                  | Result                               |
-| ---------- | ---------------------------------------- | ------------------------------------ |
-| `inspect`  | Read settled plans and conversations     | `{plans, conversations}`             |
-| `plan`     | Create and start a plan                  | `{planId}`                           |
-| `report`   | Worker submits one attempt's outcome     | `{planId, status: "awaitingReview"}` |
-| `review`   | Accept or rework a reported step         | `{planId}`                           |
-| `rerun`    | Reset one step and its downstream steps  | `{planId}`                           |
-| `cancel`   | Close a plan and stop its active workers | `{planId}`                           |
-| `finalize` | Close a fully accepted plan              | `{planId}`                           |
+| Operation  | Purpose                                   | Result                               |
+| ---------- | ----------------------------------------- | ------------------------------------ |
+| `inspect`  | Read settled plans and conversations      | `{plans, conversations}`             |
+| `plan`     | Create a plan and schedule eligible steps | `{planId}`                           |
+| `report`   | Worker submits one attempt's outcome      | `{planId, status: "awaitingReview"}` |
+| `review`   | Accept or rework a reported step          | `{planId}`                           |
+| `rerun`    | Reset one step and its downstream steps   | `{planId}`                           |
+| `cancel`   | Close a plan and stop its active workers  | `{planId}`                           |
+| `finalize` | Close a fully accepted plan               | `{planId}`                           |
 
 `plan`, `report`, `review`, `rerun`, `cancel`, and `finalize` require a fresh UUID `requestId`.
 `inspect` does not. `review`, `rerun`, `cancel`, and `finalize` also require `planId` and the current
@@ -90,7 +90,9 @@ Add `"planId": "<plan ID>"` to read one plan. The result contains:
   `acceptance`, `dependsOn`, `taskId`, `attempt`, `status`, `report`, `error`, `history`, and
   `review`.
 - `conversations`: completed dispatches the coordinator may continue, each with `planId`, `stepKey`,
-  `memberId`, `taskId`, `dispatchId`, and `sessionId`. A worker's inspect sees the plan state but not
+  `memberId`, `taskId`, `dispatchId`, and `sessionId`. Orca lists only sources that pass the same
+  eligibility check as a dispatch: the conversation is recoverable on this host, its terminal is not
+  busy, and no newer dispatch supersedes it. A worker's inspect sees the plan state but not
   conversations it does not own.
 
 Use this output to choose the plan, step, task, dispatch, and revision for the next operation. A
@@ -144,8 +146,9 @@ proven.
 ### Parallel planning
 
 - Split work into parallel steps when the parts are genuinely independent: separate files, separate
-  questions, or separate verification that can run at the same time. Give them to different workers
-  where possible so the steps overlap.
+  questions, or separate verification that can run at the same time, so the steps overlap.
+- Assign each step according to the members' stated responsibilities first. Spread steps only among
+  members whose responsibilities cover the work, within each member's `maxParallelSteps`.
 - Use `dependsOn` only for real ordering, when a step needs an accepted result or a changed
   workspace. A dependency gates the start of its dependents until it is accepted.
 - Do not split one coherent piece of work just to add steps. More steps add review and coordination
@@ -157,8 +160,11 @@ proven.
 - One conversation never runs two attempts at once. Scheduling refills a freed slot after a report,
   a review, a rerun, or a failure.
 
-Submitting a plan starts every currently eligible step and returns `{planId}`. Later writes can
-start more steps, so `inspect` before assuming a step is still pending.
+Submitting a plan returns `{planId}`. That receipt proves only that the plan was created; Orca
+schedules eligible steps after the write and a launch can fail. Do not report a step started until
+`inspect` shows a running worker and that worker accepted its task input; for a structured worker,
+`worker-show` reports the accepted input stage and the working activity. Later writes can start more
+steps, so `inspect` before assuming a step is still pending.
 
 ## `report` (worker)
 
@@ -286,7 +292,7 @@ validates the recorded relation; the coordinator decides whether that context ac
 - **Eligibility**: the source step must use the same member, agent, model, and thinking effort; the
   coordinator session, workspace, and execution host must match; and the source dispatch must be
   settled (completed, or the step's own earlier attempt). A busy, lost, superseded, or otherwise
-  unaddressable conversation cannot be reused.
+  unaddressable conversation cannot be reused and `inspect` omits it from `conversations`.
 - **Fallback**: an implicit `auto` reuse that cannot continue falls back to a fresh launch. Explicit
   `reuse` fails instead of silently starting a new conversation.
 - A new plan never guesses from task wording or repository matching. Omitted execution and legacy
@@ -310,7 +316,10 @@ validates the recorded relation; the coordinator decides whether that context ac
    for the step automatically. If that also fails, the normal report or escalation arrives; inspect
    and continue with `rerun` or `cancel`.
 7. **Start failure**: the step is marked `failed` with the start error; fix the cause (member,
-   agent/model availability, workspace) and `rerun` it.
+   agent/model availability, workspace) and `rerun` it. When a reuse dispatch failed and no worker is
+   active for that step, recover the same step with `rerun` and `"execution":"fresh"`. Do not turn
+   every reuse into `fresh`: an explicit `reuse` target keeps its meaning and still fails instead of
+   silently starting a new conversation.
 8. **Abandon the plan**: `cancel` with a reason. Do not leave a plan active with no path to
    acceptance.
 9. **Idempotency**: use a new UUID for every operation. Reuse a `requestId` only for an exact retry
@@ -320,7 +329,8 @@ validates the recorded relation; the coordinator decides whether that context ac
 
 1. `inspect` to read plans, revisions, and conversations.
 2. `plan` with parallel independent steps, real dependencies, self-contained objectives, and
-   verifiable acceptance.
+   verifiable acceptance. Then `inspect` and confirm each worker accepted its task before reporting
+   it started.
 3. `inspect` when Orca reports, asks, or stops a worker.
 4. `review` each `awaitingReview` step: accept proven work, rework the rest with a concrete reason.
 5. `rerun` failed or superseded steps; `cancel` work that should be abandoned.

@@ -5,24 +5,30 @@ import type { WorkerFollowUp } from '../../rpc/methods/orchestration/worker/foll
 import type { TeamPlan } from './team-plan-types'
 import { assertTeamReuseTarget, type TeamReuseTarget } from './team-reuse-target'
 
-/** 列出主 Agent 所属计划中的已结算会话，保留每次派发和任务的关联。 */
+/** 列出主 Agent 所属计划中现在可复用的已结算会话，用与派发相同的资格校验排除失效来源。 */
 export function teamConversations(db: OrchestrationDb, plans: readonly TeamPlan[]) {
   return plans.flatMap((plan) =>
     plan.steps.flatMap((step) =>
       [...step.history.map((attempt) => attempt.taskId), step.taskId].flatMap((taskId) => {
         const dispatch = db.getDispatchContext(taskId)
-        return dispatch?.status === 'completed' && dispatch.assignee_orca_session_id
-          ? [
-              {
-                planId: plan.id,
-                stepKey: step.key,
-                memberId: step.memberId,
-                taskId,
-                dispatchId: dispatch.id,
-                sessionId: dispatch.assignee_orca_session_id
-              }
-            ]
-          : []
+        if (dispatch?.status !== 'completed' || !dispatch.assignee_orca_session_id) {
+          return []
+        }
+        try {
+          assertTeamReuseTarget(db, plan, step, { plan, step, dispatch })
+        } catch {
+          return []
+        }
+        return [
+          {
+            planId: plan.id,
+            stepKey: step.key,
+            memberId: step.memberId,
+            taskId,
+            dispatchId: dispatch.id,
+            sessionId: dispatch.assignee_orca_session_id
+          }
+        ]
       })
     )
   )

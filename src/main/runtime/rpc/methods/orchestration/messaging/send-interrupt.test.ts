@@ -337,7 +337,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
   })
 
-  it('saves and delivers ordinary mail to a working chat without a provider Stop', async () => {
+  it('cancels the current turn in place and delivers once after it ends when the provider has no interruptTurn', async () => {
     rig = await createQueuedMessageTestRig({ supportsTurnInterrupt: false })
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
@@ -353,6 +353,8 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     await eventually(() =>
       expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
     )
+    const startsBefore = rig.starts.mock.calls.length
+    const stopSpy = vi.spyOn(rig.host, 'cancel')
 
     const receipt = await harness.call(
       'orchestration.send',
@@ -367,14 +369,88 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     )
     expect(receipt).toMatchObject({
       message: { id: expect.any(String) },
-      interrupt: 'not available for this agent (delivered as normal mail)'
+      interrupt: 'stop requested'
     })
     expect(db.getAllMessagesForHandle(mailbox)).toMatchObject([
       { subject: 'Pivot', body: 'Still must arrive.' }
     ])
+    await eventually(() =>
+      expect(rig!.cancelTurn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionId: HOST_TEST_SESSION,
+          turnId: `turn-of-${working}`,
+          fence: 1
+        })
+      )
+    )
     expect(rig.interruptTurn).not.toHaveBeenCalled()
+    // The turn-only cancel keeps the chat and its provider session; nothing waits as ordinary mail.
+    expect(stopSpy).not.toHaveBeenCalled()
+    expect(rig.closeSession).not.toHaveBeenCalled()
+    expect(rig.starts.mock.calls.length).toBe(startsBefore)
+    expect(
+      rig.dispatch.mock.calls.filter((call) =>
+        JSON.stringify(call[0]?.body ?? '').includes('Still must arrive.')
+      )
+    ).toHaveLength(0)
+
+    // The old turn must end before its replacement is dispatched, and then only once.
     await providerTurn(rig, working, 'completed')
-    await eventually(() => expect(lastDispatchedText(rig!)).toContain('Still must arrive.'))
+    await eventually(() => {
+      expect(
+        rig!.dispatch.mock.calls.filter((call) =>
+          JSON.stringify(call[0]?.body ?? '').includes('Still must arrive.')
+        )
+      ).toHaveLength(1)
+    })
+  })
+
+  it('leaves the replacement card to the idle edge when the interrupt RPC fails mid-turn', async () => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    setStructuredAgentSessionHost(rig.host)
+    const { db, runtime, ctx } = harness.setup()
+    const task = db.createTask({ spec: 'interrupt timeout task' })
+    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
+    const mailbox = `dispatch:${dispatch.id}`
+    const { unsub } = wireStructuredDelivery(db, runtime, rig, mailbox)
+    cleanups.push(unsub)
+    const notify = vi.mocked(runtime.notifyMessageArrived)
+
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(rig, working, 'running')
+    await eventually(() =>
+      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
+    )
+
+    const failed = Promise.withResolvers<{ cancelled: boolean }>()
+    rig.interruptTurn.mockImplementationOnce(() => failed.promise)
+    const receipt = await harness.call(
+      'orchestration.send',
+      {
+        from: 'term_coord',
+        to: mailbox,
+        subject: 'Pivot',
+        body: 'Deliver after failure.',
+        interrupt: true
+      },
+      ctx
+    )
+    expect(receipt).toMatchObject({ interrupt: 'stop requested' })
+    await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
+
+    failed.reject(new Error('interrupt timed out'))
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(notify.mock.calls.filter(([handle]) => handle === mailbox)).toHaveLength(0)
+
+    await providerTurn(rig, working, 'completed')
+    await eventually(() => {
+      expect(
+        rig!.dispatch.mock.calls.filter((call) =>
+          JSON.stringify(call[0]?.body ?? '').includes('Deliver after failure.')
+        )
+      ).toHaveLength(1)
+    })
   })
 
   it('bounds concurrent --interrupt sends on one active turn to a single interruptTurn call', async () => {

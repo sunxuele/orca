@@ -284,19 +284,36 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     }
   )
 
-  it('saves and delivers mail to an agent with no Stop key', async () => {
+  it('opencode: presses the known paced Esc Esc Stop and then delivers the pointer', async () => {
     const { db, dispatch, title, send, typed } = await setUp('opencode')
     try {
-      await expect(send(true)).resolves.toMatchObject({
-        message: { id: expect.any(String) },
-        interrupt: 'not available for this agent (delivered as normal mail)'
-      })
+      await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
       expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toMatchObject([
         { subject: 'Pivot', body: 'New plan.' }
       ])
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(typed()).toEqual([ESC, ESC])
+
       await title(PTY_ID, 'idle')
       await vi.advanceTimersByTimeAsync(1_000)
-      expect(stops(typed())).toBe(0)
+      expect(stops(typed())).toBe(2)
+      expect(pointers(typed())).toBe(1)
+      expect(typed().at(-1)).toBe('\r')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('opencode: never sends the second Esc after the first one ends the turn', async () => {
+    const { db, title, send, typed } = await setUp('opencode')
+    try {
+      await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
+      await vi.advanceTimersByTimeAsync(100)
+      expect(stops(typed())).toBe(1)
+
+      await title(PTY_ID, 'idle')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(stops(typed())).toBe(1)
       expect(pointers(typed())).toBe(1)
     } finally {
       db.close()

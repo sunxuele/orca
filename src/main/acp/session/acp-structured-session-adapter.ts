@@ -193,8 +193,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   cancelTurn: SessionAdapter['cancelTurn'] = async (input) => {
     const session = this.live(input.sessionId)
     // Refuse a stale named turn; a handover with no journal turn can stop the in-flight prompt.
-    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.lane.openTurnId
-    if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
+    const journalTurnId = (await input.resolveLiveTurnId?.()) ?? null
+    const liveTurnId = journalTurnId ?? session.lane.openTurnId
+    if (!stop.acpNamedTurnMatches(input.turnId, journalTurnId, liveTurnId, input.requireLiveTurn)) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
     }
     // A chat Stop ends subagents too, even when the root turn ended just before it arrived;

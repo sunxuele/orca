@@ -66,6 +66,8 @@ export type StructuredAgentSessionAdapterStop = {
     dispatchStatus?: { state: AgentJournalDispatchState; recovered: boolean } | null
     /** Re-read journal turn immediately before interrupt; direct callers may omit this guard. */
     resolveLiveTurnId?: () => Promise<string | null>
+    /** Refuse unless that live turn still matches; never fall back to prompt-only work. */
+    requireLiveTurn?: true
   }): Promise<AgentSessionCancelOutcome>
   /** Whether the adapter supports turn-only interruption without closing the provider process. */
   supportsTurnInterrupt?(sessionId: string, agent?: string): boolean
