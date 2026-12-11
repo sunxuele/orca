@@ -1,4 +1,4 @@
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   isAiVaultFileDeletableAgent,
@@ -26,7 +26,7 @@ import {
   sessionDeleteAgentSource,
   sessionRowRootDirs
 } from '../discovery/session-scanner-agent-sources'
-import { isDiscoverableSessionFile } from '../discovery/session-file-discovery'
+import { isDiscoverableSessionFile, pathSegments } from '../discovery/session-file-discovery'
 import {
   ANTIGRAVITY_CHUNK_KINDS,
   antigravityConversationDirFromTranscriptPath,
@@ -43,6 +43,9 @@ const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultFileDeletableAgent
   'grok',
   'cline'
 ])
+
+// DSH ids reach the filesystem only through encodeSegment(), which leaves this safe segment alphabet.
+const DSH_SESSION_DIR_SEGMENT = /^[A-Za-z0-9._~-]+$/
 
 const ANTIGRAVITY_COMPANIONS: readonly [string, string][] = [
   ['conversations', '.db'],
@@ -144,6 +147,11 @@ function sessionDeleteRemovals(args: {
 }): readonly AiVaultSessionDeleteRemoval[] | null {
   const { agent, resolvedPath, matchedRoot, roots } = args
 
+  // DSH owns <sessions>/<cwd-slug>/<session-id>/; deleting only the listed log would let older generations resurface.
+  if (agent === 'dsh') {
+    return dshSessionDeleteRemovals(resolvedPath, matchedRoot)
+  }
+
   if (
     AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent) &&
     (agent !== 'grok' ||
@@ -180,6 +188,31 @@ function sessionDeleteRemovals(args: {
   }
 
   return [{ path: resolvedPath, kind: 'file', roots }]
+}
+
+// DSH keeps older generations and the write lock beside the newest log, so the whole session directory is the unit.
+// The row's path names that directory; the supplied session id is not used (DSH encodes ids into the segment).
+function dshSessionDeleteRemovals(
+  resolvedPath: string,
+  matchedRoot: string
+): readonly AiVaultSessionDeleteRemoval[] | null {
+  const sessionDir = dirname(resolvedPath)
+  const segments = pathSegments(relative(matchedRoot, sessionDir)).filter(Boolean)
+  const [projectDirName, sessionDirName] = segments
+  // A log directly under the root or a project dir is no session directory: its parent holds other sessions.
+  if (
+    segments.length !== 2 ||
+    !projectDirName ||
+    projectDirName === '.' ||
+    projectDirName === '..' ||
+    !sessionDirName ||
+    sessionDirName === '.' ||
+    sessionDirName === '..' ||
+    !DSH_SESSION_DIR_SEGMENT.test(sessionDirName)
+  ) {
+    return null
+  }
+  return [{ path: sessionDir, kind: 'directory', roots: [matchedRoot] }]
 }
 
 // Delete per-conversation db/annotation/lock companions before brain/<id> so failures leave the row visible to retry.
