@@ -55,6 +55,7 @@
       "title": "Agent team",
       "unsupportedDescription": "This project's host does not support agent team templates yet. Update the host to set a default team.",
       "useDefault": "Use worktree default",
+      "waiting": "Waiting for {{members}} to run",
       "worker": "Worker {{number}}",
       "worktreeDefault": "Worktree agent team",
       "maxParallelSteps": "Maximum parallel steps",

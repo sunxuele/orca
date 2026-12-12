@@ -1,7 +1,14 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  orchestrationMailNotice,
+  type AgentMessageSource
+} from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  parseTeamWakeEventPayload,
+  type TeamWakeEventPayload
+} from '../../../../../shared/orchestration/team-wake-events'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -59,10 +66,12 @@ export function structuredMailMessage(input: {
   precomputedFrom?: StructuredMailSourceResult
 }): { body: AgentJournalMessageItem; whole: boolean } {
   const from = input.precomputedFrom ?? structuredMailSource({ ...input, batch: [input.message] })
+  const teamWake = parseTeamWakeEventPayload(input.message.payload)
   if (input.allowWhole !== false) {
     const formatting = {
       cliCommand: input.cliCommand,
       followUp: input.followUp,
+      suppressReply: teamWake !== null,
       peerMail: input.db
     }
     const formatted = formatMessageBannerWithContent(input.message, formatting)
@@ -76,9 +85,13 @@ export function structuredMailMessage(input: {
           }).text
         : formatted.text
       // The reply rule is dropped first, so a long mail keeps the line saying where its answer goes.
-      const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
-        (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)
-      )
+      const noted = withConversationNotes(
+        guided,
+        from,
+        input,
+        input.message.from_handle,
+        teamWake
+      ).find((blocks) => !structuredAgentSessionBlocksTooLarge(blocks))
       return {
         body: {
           kind: 'message',
@@ -129,7 +142,8 @@ export function withConversationNotes(
     cliCommand: OrchestrationCliCommand
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   },
-  sender: string
+  sender: string,
+  teamWake: TeamWakeEventPayload | null = null
 ): { type: 'text'; text: string }[][] {
   const bound = conversationPlace?.(from)
   const itemMail = sender === BOT_ITEM_MAIL_SENDER
@@ -151,6 +165,30 @@ export function withConversationNotes(
   if (itemMail || bound?.answersThere) {
     return [placed]
   }
-  const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
+  const rule =
+    teamWake !== null
+      ? teamWakeActionNote(teamWake, cliCommand, mailMessageId(from))
+      : `[Agent mail. ${AGENT_STATUS_RULE}]`
   return [[{ type: 'text', text: `${text}\n\n${place ? `${rule}\n${place}` : rule}` }], placed]
+}
+
+function mailMessageId(from: AgentMessageSource): string | undefined {
+  const notice = orchestrationMailNotice(from)
+  return notice?.messages.length === 1 ? notice.messages[0]?.messageId : undefined
+}
+
+/** Team wakes need plan actions, not an agent reply; ordinary status keeps the shared rule. */
+function teamWakeActionNote(
+  event: TeamWakeEventPayload,
+  cliCommand: OrchestrationCliCommand,
+  messageId: string | undefined
+): string {
+  switch (event.kind) {
+    case 'review':
+      return `[Orca: Team review required for step ${event.stepKey} in plan ${event.teamPlanId} (revision ${event.revision}). Run \`${cliCommand} orchestration team\` with {"operation":"inspect"} to read the current revision, then review the step with decision accept or rework and a concrete reason. Do not reply to this notice.]`
+    case 'failed':
+      return `[Orca: Team step ${event.stepKey} failed in plan ${event.teamPlanId} (revision ${event.revision}). Inspect it, then rerun the same step with "execution":"fresh" when no worker is active. Do not reply to this notice.]`
+    case 'question':
+      return `[Orca: A team worker asks about step ${event.stepKey} in plan ${event.teamPlanId}. Answer it with \`${cliCommand} orchestration reply --id ${messageId ?? '<message id>'} --body '...'\`.]`
+  }
 }

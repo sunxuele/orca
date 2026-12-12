@@ -55,6 +55,7 @@
       "title": "Agent 团队",
       "unsupportedDescription": "此项目所在主机暂不支持 Agent 团队模板。请更新主机后再设置默认团队。",
       "useDefault": "使用工作树默认",
+      "waiting": "等待 {{members}} 执行",
       "worker": "执行 Agent {{number}}",
       "maxParallelSteps": "最大并发步骤数",
       "maxParallelStepsHint": "该执行 Agent 可同时运行的独立步骤数（1–32）。有依赖的步骤仍需等待验收。",

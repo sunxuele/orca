@@ -11,21 +11,32 @@ import { selectedTeamFollowUp } from './team-conversation'
 import { pinTeamReuseStep, resolveImplicitTeamReuse, resolveStoredTeamReuse } from './team-reuse'
 import { teamStepCanStart } from './team-step-admission'
 import type { TeamReuseTarget } from './team-reuse-target'
+import { notifyTeamWakes, teamFailureNoticeExists, teamStepFailureWake } from './team-wake'
+
+type WakeNotifier = { notifyMessageArrived: (handle: string, type?: string) => void }
 
 /** 从现有任务恢复故障状态，普通完成信号始终需要结构化报告和验收。 */
-export async function reconcileTeam(db: OrchestrationDb, plan: TeamPlan) {
-  let changed = false
+export async function reconcileTeam(db: OrchestrationDb, plan: TeamPlan, notify?: WakeNotifier) {
+  const failed: TeamPlan['steps'] = []
   for (const step of plan.steps) {
     const status = db.getTask(step.taskId)?.status
     if (step.status === 'running' && !getActiveDispatchForTask(db, step.taskId)) {
       step.status = 'failed'
       step.error = `Worker is ${status ?? 'missing'} without an active dispatch or structured report. Rerun this step.`
-      changed = true
+      failed.push(step)
     }
   }
-  if (changed) {
-    await writeTeamPlan(db, plan, 'reconcile')
+  if (failed.length === 0) {
+    return
   }
+  const wakes =
+    plan.status === 'active'
+      ? failed
+          .filter((step) => !teamFailureNoticeExists(db, plan, step.taskId))
+          .map((step) => teamStepFailureWake(plan, step))
+      : []
+  const notices = await writeTeamPlan(db, plan, 'reconcile', wakes)
+  notifyTeamWakes(notify ?? { notifyMessageArrived: () => undefined }, notices)
 }
 
 export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext): Promise<boolean> {
@@ -96,7 +107,10 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext): Promise<boo
       step.status = 'failed'
       step.error = error instanceof Error ? error.message : String(error)
       changed = true
-      await writeTeamPlan(db, plan, 'start-failed')
+      const notices = await writeTeamPlan(db, plan, 'start-failed', [
+        teamStepFailureWake(plan, step)
+      ])
+      notifyTeamWakes(ctx.runtime, notices)
     }
   }
   return changed

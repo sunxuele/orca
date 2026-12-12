@@ -14,6 +14,7 @@ import {
   resolveTeamReuseSelection,
   validateTeamReuseRequest
 } from './team-reuse'
+import { retireTeamWakeForAttemptsInTransaction } from './team-wake'
 
 export function createTeamPlan(
   operation: Extract<TeamOperationInput, { operation: 'plan' }>,
@@ -219,6 +220,8 @@ function resetTeamSteps(db: OrchestrationDb, plan: TeamPlan, key: string, rework
       continue
     }
     const previous = step.taskId
+    // The replaced attempt's unread/queued wake must not be reviewed again after recovery.
+    retireTeamWakeForAttemptsInTransaction(db, plan.id, [previous])
     step.history.push({ taskId: previous, status: step.status, report: step.report })
     step.taskId = generateId('task')
     step.attempt += 1

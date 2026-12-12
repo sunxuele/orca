@@ -9,9 +9,10 @@ export function runTeamWriteOnMain(db: OrchestrationDb, write: OrchestrationTeam
   switch (write.op) {
     case 'writeSessionBinding':
       return writeTeamSessionBindingInWorker(db, write.binding)
-    case 'writePlan':
-      writeTeamPlanInWorker(db, write.plan, write.event)
-      return { revision: write.plan.revision }
+    case 'writePlan': {
+      const wakes = writeTeamPlanInWorker(db, write.plan, write.event, write.wakes)
+      return { revision: write.plan.revision, wakes }
+    }
     case 'command':
       return runTeamCommandInWorker(
         db,

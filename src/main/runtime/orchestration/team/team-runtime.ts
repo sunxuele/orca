@@ -75,7 +75,7 @@ export async function executeTeamOperation(
       await advanceCoordinatorPlans(caller.sessionId, ctx)
     } else {
       for (const plan of plans) {
-        await reconcileTeam(db, plan)
+        await reconcileTeam(db, plan, ctx.runtime)
       }
     }
     // Scheduling writes fresh revisions, so return the state inspect observed after it settled.
@@ -108,6 +108,14 @@ export async function executeTeamOperation(
     })
   )
   db.sessionWorkersListener?.(plan.sessionId)
+  if (operation.operation !== 'plan') {
+    try {
+      // A rerun replaces Task ids: withdraw cards for wakes it retired in the write transaction.
+      ctx.runtime.withdrawStaleChatMail([`run:${plan.runId}`])
+    } catch (error) {
+      console.warn('[team] withdrawing stale wake cards failed', plan.id, error)
+    }
+  }
   await advanceCoordinatorPlans(plan.sessionId, ctx)
   return { planId: plan.id }
 }
@@ -142,7 +150,7 @@ async function advanceCoordinatorPlans(sessionId: string, ctx: RpcContext) {
   for (const plan of readTeamPlans(db, sessionId)) {
     if (plan.status === 'active') {
       // A lost worker must free shared capacity before other plans are scheduled.
-      await reconcileTeam(db, plan)
+      await reconcileTeam(db, plan, ctx.runtime)
       continue
     }
     if (plan.status !== 'cancelled') {
@@ -161,7 +169,7 @@ async function advanceCoordinatorPlans(sessionId: string, ctx: RpcContext) {
       }
     }
     // Reconciliation frees only dispatches this stop settled; still-active ones stay counted.
-    await reconcileTeam(db, plan)
+    await reconcileTeam(db, plan, ctx.runtime)
   }
   let changed = true
   while (changed) {
@@ -187,7 +195,8 @@ async function reportTeam(
       planId: z.string(),
       status: z.string(),
       recipient: z.string(),
-      dispatchId: z.string()
+      dispatchId: z.string(),
+      wakeType: z.enum(['status', 'escalation'])
     })
     .parse(
       await orchestrationDbWorker().writeTeam(db, {
@@ -204,7 +213,7 @@ async function reportTeam(
   db.workerStatusListener?.(result.dispatchId, 'written')
   db.workerDockSources.changedDispatch(result.dispatchId)
   db.workerTerminalAutoReleaseListener?.()
-  ctx.runtime.notifyMessageArrived(result.recipient, 'status')
+  ctx.runtime.notifyMessageArrived(result.recipient, result.wakeType)
   try {
     await advanceCoordinatorPlans(
       result.sessionId,

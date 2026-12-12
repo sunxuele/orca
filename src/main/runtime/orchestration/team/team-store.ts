@@ -3,6 +3,7 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import { orchestrationDbWorker } from '../db/reader-worker/orchestration-reader-client'
 import { repoAgentTeamSchema } from '../../../../shared/repository/repo-agent-team'
 import type { TeamPlan, TeamSessionBinding } from './team-plan-types'
+import type { TeamWakeNotice, TeamWakeRequest } from './team-wake'
 import {
   installTeamStore,
   readTeamPlanRows,
@@ -99,16 +100,39 @@ export async function writeTeamSessionBinding(
   return TeamSessionBindingState.parse(stored)
 }
 
+/** Persist the plan revision and the event wakes it caused in one transaction. */
 export async function writeTeamPlan(
   db: OrchestrationDb,
   plan: TeamPlan,
-  event: string
-): Promise<void> {
+  event: string,
+  wakes: readonly TeamWakeRequest[] = []
+): Promise<TeamWakeNotice[]> {
   const result = z
-    .object({ revision: z.number() })
-    .parse(await orchestrationDbWorker().writeTeam(db, { op: 'writePlan', plan, event }))
+    .object({
+      revision: z.number(),
+      wakes: z
+        .array(
+          z.object({
+            messageId: z.string(),
+            recipient: z.string(),
+            type: z.enum(['status', 'worker_done', 'question', 'escalation']),
+            planId: z.string(),
+            stepKey: z.string()
+          })
+        )
+        .default([])
+    })
+    .parse(
+      await orchestrationDbWorker().writeTeam(db, {
+        op: 'writePlan',
+        plan,
+        event,
+        ...(wakes.length ? { wakes } : {})
+      })
+    )
   plan.revision = result.revision
   db.sessionWorkersListener?.(plan.sessionId)
+  return result.wakes
 }
 
 export function teamPlanForTask(db: OrchestrationDb, taskId: string) {

@@ -3,6 +3,7 @@ import type { RepoAgentTeam } from '../../../../../shared/repository/repo-agent-
 import type { TeamOperationInput } from '../../../../../shared/rpc-contract/orchestration/team-params'
 import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
 import type { TeamPlan, TeamSessionBinding } from '../../team/team-plan-types'
+import type { TeamWakeNotice, TeamWakeRequest } from '../../team/team-wake'
 
 import type {
   OrchestrationReaderRequest,
@@ -14,7 +15,7 @@ export type TeamReportOperation = Extract<TeamOperationInput, { operation: 'repo
 /** Team writes the worker runs against a second connection to the same database file. */
 export type OrchestrationTeamWrite =
   | { op: 'writeSessionBinding'; binding: TeamSessionBinding }
-  | { op: 'writePlan'; plan: TeamPlan; event: string }
+  | { op: 'writePlan'; plan: TeamPlan; event: string; wakes?: readonly TeamWakeRequest[] }
   | {
       op: 'command'
       operation: TeamOperationInput
@@ -55,6 +56,8 @@ export type TeamReportResult = {
   status: string
   recipient: string
   dispatchId: string
+  /** The coordinator's wake type: an action status or a failure escalation. */
+  wakeType: 'status' | 'escalation'
 }
 
-export type TeamWritePlanResult = { revision: number }
+export type TeamWritePlanResult = { revision: number; wakes: readonly TeamWakeNotice[] }

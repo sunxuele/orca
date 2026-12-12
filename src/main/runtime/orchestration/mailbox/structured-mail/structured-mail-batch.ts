@@ -13,6 +13,7 @@ import {
   formatMessagePointer
 } from '../formatting/message-formatting'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { parseTeamWakeEventPayload } from '../../../../../shared/orchestration/team-wake-events'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 import {
   structuredMailBatchSource,
@@ -86,6 +87,7 @@ export function structuredMailBatchMessage(
     const formatted = formatMessageBannerWithContent(message, {
       cliCommand: input.cliCommand,
       followUp,
+      suppressReply: parseTeamWakeEventPayload(message.payload) !== null,
       peerMail: input.db,
       reportItem: reportItem ?? undefined
     })
@@ -101,9 +103,15 @@ export function structuredMailBatchMessage(
     }
   })
   // The fullest note that fits; item mail never folds, so the first member's sender stands for all.
-  const blocks = withConversationNotes(text, from, input, members[0]!.message.from_handle).find(
-    (noted) => !structuredAgentSessionBlocksTooLarge(noted)
-  )
+  const teamWake =
+    members.length === 1 ? parseTeamWakeEventPayload(members[0]!.message.payload) : null
+  const blocks = withConversationNotes(
+    text,
+    from,
+    input,
+    members[0]!.message.from_handle,
+    teamWake
+  ).find((noted) => !structuredAgentSessionBlocksTooLarge(noted))
   if (!blocks) {
     input.onSplitSources?.(batchSource.memberSources())
     return null

@@ -8,6 +8,7 @@ import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-
 import { changeTeamPlan, createTeamPlan, requireCoordinatorPlan } from './team-plan-transitions'
 import { rememberTeamRequest, teamPlanForTask } from './team-store-worker'
 import { writeTeamPlanInWorker } from './team-store-writes'
+import type { TeamWakeRequest } from './team-wake'
 import type {
   TeamCommandResult,
   TeamReportResult
@@ -61,6 +62,25 @@ export function runTeamReportInWorker(
   }
   step.status = 'awaitingReview'
   const recipient = `run:${plan.runId}`
+  const wakeKind = operation.outcome === 'failed' ? 'failed' : 'review'
+  const wake = {
+    kind: wakeKind,
+    stepKey: step.key,
+    from: caller.address,
+    subject:
+      wakeKind === 'failed' ? `Team step failed: ${step.key}` : `Team review required: ${step.key}`,
+    body:
+      wakeKind === 'failed'
+        ? `Team step ${step.key} reported failed: ${operation.summary}\nPlan ${plan.id} needs review/rework; inspect the current revision.`
+        : JSON.stringify({
+            planId: plan.id,
+            stepKey: step.key,
+            report: step.report,
+            next: 'Inspect current revision and review this structured report.'
+          }),
+    dispatchId: dispatch.id,
+    ...(caller.paneKey ? { senderPaneKey: caller.paneKey } : {})
+  } satisfies TeamWakeRequest
   db.workerAutoReleaseEnabled = () => workerAutoReleaseEnabled
   return runLifecycleWriteTransaction(db.db, 'team_report', () => {
     const settlement = db.settleWorkerReportInTransaction({
@@ -73,31 +93,18 @@ export function runTeamReportInWorker(
     if (settlement.action !== 'settled') {
       throw new Error('Worker report settlement was refused')
     }
-    writeTeamPlanInWorker(db, plan, 'report')
+    const wakes = writeTeamPlanInWorker(db, plan, 'report', [wake])
     rememberTeamRequest(db, operation.requestId, caller.sessionId, fingerprint, {
       planId: plan.id,
       status: step.status
-    })
-    db.insertMessage({
-      from: caller.address,
-      to: recipient,
-      runId: plan.runId,
-      senderDispatchId: dispatch.id,
-      subject: `Team review required: ${step.key}`,
-      type: 'status',
-      body: JSON.stringify({
-        planId: plan.id,
-        stepKey: step.key,
-        report: step.report,
-        next: 'Inspect current revision and review this structured report.'
-      })
     })
     return {
       sessionId: plan.sessionId,
       planId: plan.id,
       status: step.status,
       recipient,
-      dispatchId: dispatch.id
+      dispatchId: dispatch.id,
+      wakeType: wakes[0]?.type === 'escalation' ? 'escalation' : 'status'
     }
   })
 }

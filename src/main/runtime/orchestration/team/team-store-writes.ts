@@ -8,6 +8,7 @@ import {
   installTeamStore,
   readTeamSessionBinding
 } from './team-store-worker'
+import { insertTeamWakeInTransaction, type TeamWakeNotice, type TeamWakeRequest } from './team-wake'
 
 /** First write wins: a retry of the same create must replay the team the session started with. */
 export function writeTeamSessionBindingInWorker(
@@ -30,8 +31,15 @@ export function writeTeamSessionBindingInWorker(
   return stored
 }
 
-export function writeTeamPlanInWorker(db: OrchestrationDb, plan: TeamPlan, event: string): void {
+/** Wakes are part of the same transaction as the plan revision that caused them. */
+export function writeTeamPlanInWorker(
+  db: OrchestrationDb,
+  plan: TeamPlan,
+  event: string,
+  wakes: readonly TeamWakeRequest[] = []
+): TeamWakeNotice[] {
   installTeamStore(db)
+  const notices: TeamWakeNotice[] = []
   runLifecycleWriteTransaction(db.db, 'team_plan_write', () => {
     const next = { ...plan, revision: plan.revision + 1 }
     const result = db.db
@@ -50,10 +58,31 @@ export function writeTeamPlanInWorker(db: OrchestrationDb, plan: TeamPlan, event
              AND task_id IN (SELECT task_id FROM team_tasks WHERE plan_id = ?)`
         )
         .run(plan.id)
+      // A closed plan's unread wakes would replay stale review/failure work.
+      db.db
+        .prepare(
+          `UPDATE messages SET read = 1
+           WHERE read = 0 AND json_valid(payload)
+             AND json_extract(payload, '$.teamPlanId') = ?
+             AND (type IN ('worker_done', 'escalation', 'question')
+                  OR (type = 'status' AND priority = 'high'))`
+        )
+        .run(plan.id)
     }
-    plan.revision = next.revision
     db.db
       .prepare('INSERT INTO team_events(plan_id,revision,event) VALUES(?,?,?)')
-      .run(plan.id, plan.revision, event)
+      .run(plan.id, next.revision, event)
+    for (const wake of wakes) {
+      const step = next.steps.find((row) => row.key === wake.stepKey)
+      if (!step) {
+        throw new Error(`Team wake names unknown step ${wake.stepKey}`)
+      }
+      const notice = insertTeamWakeInTransaction(db, next, step, wake)
+      if (notice) {
+        notices.push(notice)
+      }
+    }
+    plan.revision = next.revision
   })
+  return notices
 }

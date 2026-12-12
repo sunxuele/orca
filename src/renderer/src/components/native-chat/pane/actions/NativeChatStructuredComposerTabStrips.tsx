@@ -4,9 +4,14 @@ import type { NativeChatImageRuntimeContext } from '../../media/images/native-ch
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatMcpTray } from '../../mcp/NativeChatMcpTray'
+import { useOrchestrationSessionTeam } from '@/lib/orchestration-session-workers'
+import { waitingTeamMembers } from '@/lib/project-agent-team-waiting'
+import { ProjectAgentTeamWaiting } from '../../ProjectAgentTeamWaiting'
+import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-/** The strips on the composer's top edge: the thread goal, then `/mcp`'s tray. */
+/** The strips on the composer's top edge: a coordinator's waiting team, the thread goal, then
+ *  `/mcp`'s tray. */
 export function NativeChatStructuredComposerTabStrips(props: {
   target: RuntimeClientTarget
   focusComposer: () => void
@@ -21,6 +26,7 @@ export function NativeChatStructuredComposerTabStrips(props: {
   const mcpPanel = props.transport.mcpPanel
   return (
     <>
+      <NativeChatStructuredTeamWaiting {...props} />
       <NativeChatStructuredGoalStrip {...props} sessionId={props.transport.sessionId} />
       {mcpPanel?.isOpen && !props.transport.sessionPending ? (
         <NativeChatMcpTray
@@ -36,6 +42,24 @@ export function NativeChatStructuredComposerTabStrips(props: {
         />
       ) : null}
     </>
+  )
+}
+
+/** What a coordinator waits on while its own turn is over: its running team members. */
+function NativeChatStructuredTeamWaiting(props: {
+  target: RuntimeClientTarget
+  transport: NativeChatStructuredComposerTransport
+  isWorking: boolean
+  isVisible: boolean
+}): React.JSX.Element | null {
+  const workers = useNativeChatWorkers()
+  const team = useOrchestrationSessionTeam(props.target, props.transport.sessionId, {
+    visible: props.isVisible
+  })
+  return (
+    <ProjectAgentTeamWaiting
+      members={waitingTeamMembers({ team, workers, coordinatorBusy: props.isWorking })}
+    />
   )
 }
 

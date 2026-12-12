@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RepoAgentTeam } from '../../../shared/repository/repo-agent-team'
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   sessionWorkerIsRunning,
@@ -18,6 +19,8 @@ type Feed = {
   target: RuntimeClientTarget
   sessionId: string
   workers: readonly OrchestrationSessionWorker[]
+  /** The frozen team the chat started with; the first read that names it keeps it. */
+  team: RepoAgentTeam | null
   listeners: Set<() => void>
   visibleViewers: number
   reading: boolean
@@ -43,6 +46,7 @@ function feedFor(target: RuntimeClientTarget, sessionId: string): Feed {
       target,
       sessionId,
       workers: NO_WORKERS,
+      team: null,
       listeners: new Set(),
       visibleViewers: 0,
       reading: false,
@@ -141,7 +145,10 @@ async function readFeed(feed: Feed): Promise<void> {
     )
     feed.workerNotices = result.workerNotices === true
     const workers = result.workers.length === 0 ? NO_WORKERS : result.workers
-    if (!workersEqual(feed.workers, workers)) {
+    const team = feed.team ?? result.team ?? null
+    const teamChanged = team !== feed.team
+    feed.team = team
+    if (teamChanged || !workersEqual(feed.workers, workers)) {
       feed.workers = workers
       for (const listener of feed.listeners) {
         listener()
@@ -277,4 +284,38 @@ export function useOrchestrationSessionsWorkers(
     }
   }, [sessionFeeds, visible])
   return workers
+}
+
+/** The team a session started with, from its workers' own feed: no second request. */
+export function useOrchestrationSessionTeam(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  { visible }: { visible: boolean }
+): RepoAgentTeam | null {
+  const feed = useMemo(() => feedFor(target, sessionId), [target, sessionId])
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      feed.listeners.add(listener)
+      return () => {
+        feed.listeners.delete(listener)
+        if (feed.listeners.size === 0) {
+          schedule(feed)
+        }
+      }
+    },
+    [feed]
+  )
+  const read = useCallback(() => feed.team, [feed])
+  const team = useSyncExternalStore(subscribe, read, read)
+  useEffect(() => (visible ? watchVisibleTeamFeed(feed) : undefined), [feed, visible])
+  return team
+}
+
+function watchVisibleTeamFeed(feed: Feed): () => void {
+  feed.visibleViewers += 1
+  void readFeed(feed)
+  return () => {
+    feed.visibleViewers -= 1
+    schedule(feed)
+  }
 }

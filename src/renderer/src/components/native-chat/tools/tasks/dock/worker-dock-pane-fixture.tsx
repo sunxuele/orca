@@ -234,6 +234,8 @@ export function workerDockFixturePane(
    *  that stands in for the message box as a chat's does. */
   more: {
     goal?: React.ReactNode
+    /** A plan strip above the goal, as a coordinator chat waiting on its team shows it. */
+    waiting?: React.ReactNode
     find?: FixtureOverlay
     queued?: number
     promptReplacesComposer?: boolean
@@ -276,6 +278,7 @@ export function workerDockFixturePane(
       )}
       <Toaster />
       <NativeChatDock>
+        {more.waiting}
         {prompt ? null : more.goal}
         {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
         {sections === 'queue' || sections === 'both' ? (

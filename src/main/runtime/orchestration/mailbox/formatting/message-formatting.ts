@@ -94,6 +94,8 @@ export type MessageFormattingOptions = {
   followUp?: ReportFollowUpAction
   /** The open item a finished worker was started for, read when the report is shown. */
   reportItem?: BotItemReportFact
+  /** A team wake carries its own inspect/review/rerun instruction; a reply would be the wrong action. */
+  suppressReply?: boolean
 }
 
 function resolveAuthority(
@@ -179,6 +181,7 @@ export function formatMessageBannerWithContent(
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
   } else if (
     authority === 'current' &&
+    !options.suppressReply &&
     msg.from_handle !== BOT_ITEM_MAIL_SENDER &&
     !isBackgroundWakeSender(msg.from_handle)
   ) {

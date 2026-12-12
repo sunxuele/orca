@@ -3,6 +3,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
+import { ProjectAgentTeamWaiting } from '../ProjectAgentTeamWaiting'
 import { workerDockFixturePane } from '../tools/tasks/dock/worker-dock-pane-fixture'
 import {
   FindBar,
@@ -27,6 +28,8 @@ type Scene = {
   question?: boolean
   /** Only the composer and the usage-limit card: every other neighbour off. */
   bare?: boolean
+  /** A coordinator chat waiting on its running team, above the thread goal. */
+  teamWaiting?: boolean
   usage: UsageLimitFixtureState
   /** False: the chat continued, so no stop is current. */
   stopped?: boolean
@@ -140,7 +143,16 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
 
 function scene(
   width: number,
-  { open = false, question = false, bare = false, usage, stopped = true, prompt, zh = false }: Scene
+  {
+    open = false,
+    question = false,
+    bare = false,
+    teamWaiting = false,
+    usage,
+    stopped = true,
+    prompt,
+    zh = false
+  }: Scene
 ) {
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
@@ -157,6 +169,7 @@ function scene(
                 bare ? null : <Tray open={open} rows={running} />,
                 question || prompt ? 'both' : bare ? undefined : 'queue',
                 {
+                  waiting: teamWaiting ? <ProjectAgentTeamWaiting members={['dsh']} /> : undefined,
                   goal: bare ? undefined : goal,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
                   queued: 2,
@@ -220,3 +233,7 @@ export const zhQuestion390 = scene(390, { question: true, usage: back, zh: true 
 export const zhHantLimit320 = scene(320, { usage: limitHit, zh: 'zh-Hant' })
 export const backScheduled390 = scene(390, { usage: backScheduled })
 export const unknownScheduled390 = scene(390, { usage: noResetScheduled })
+export const teamWaiting320 = scene(320, { usage: limitHit, teamWaiting: true })
+export const teamWaiting390 = scene(390, { usage: limitHit, teamWaiting: true })
+export const teamWaiting720 = scene(720, { usage: limitHit, teamWaiting: true })
+export const zhTeamWaiting390 = scene(390, { usage: limitHit, teamWaiting: true, zh: true })
