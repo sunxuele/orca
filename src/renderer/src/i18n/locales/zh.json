@@ -23940,14 +23940,7 @@
       "done": "已完成"
     },
     "title": "代理",
-    "views": {
-      "label": "仪表盘视图",
-      "agents": "代理",
-      "teamTasks": "团队任务"
-    },
     "teamTasks": {
-      "title": "团队任务",
-      "total": "共 {{count}} 个计划",
       "loading": "正在加载团队任务…",
       "refreshing": "正在刷新…",
       "refresh": "刷新",
@@ -23970,6 +23963,7 @@
         "project": "项目",
         "allProjects": "全部项目",
         "results": "显示 {{shown}} / {{total}}",
+        "coordinators": "主代理：{{count}}",
         "clear": "清除筛选"
       },
       "card": {
@@ -23980,13 +23974,33 @@
         "coordinator": "协调者",
         "noSteps": "尚未规划步骤",
         "reworkAttempt": "返工 · 第 {{count}} 次尝试",
-        "reportAndError": "汇报与错误",
         "error": "错误",
         "report": "汇报",
         "review": "评审",
         "dependsOn": "依赖 {{key}}",
         "reviewAccepted": "已接受",
         "reviewRework": "要求返工"
+      },
+      "group": {
+        "openMainSession": "打开主会话",
+        "tasks": "任务：{{count}}",
+        "active": "进行中：{{count}}",
+        "completed": "已完成：{{count}}",
+        "cancelled": "已取消：{{count}}"
+      },
+      "flow": {
+        "label": "执行流程",
+        "stage": "阶段 {{stage}}",
+        "parallelStage": "阶段 {{stage}} · 并行",
+        "viewDetails": "查看详情",
+        "hideDetails": "收起详情"
+      },
+      "detail": {
+        "title": "步骤详情",
+        "objective": "目标",
+        "close": "收起详情",
+        "noDetails": "暂无汇报、错误或评审说明。",
+        "workerSession": "打开 Worker 会话"
       },
       "error": {
         "title": "无法加载团队任务",
@@ -26693,6 +26707,17 @@
       "description": "它正在请求添加时未拥有的访问权限",
       "deny": "拒绝",
       "confirm": "允许"
+    }
+  },
+  "workspaceBoard": {
+    "views": {
+      "label": "工作区板视图",
+      "workspaces": "工作区",
+      "teamTasks": "团队任务"
+    },
+    "search": {
+      "teamTasks": "搜索团队任务",
+      "clear": "清除搜索"
     }
   },
   "workspaceSpace": {

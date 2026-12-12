@@ -2,13 +2,17 @@ import { useMemo, useState } from 'react'
 import { CircleAlert, FilterX, ListTree, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { DashboardWorkspace } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type {
   TeamDashboardPlan,
   TeamDashboardRevealArgs
 } from '../../../../../shared/orchestration/team-dashboard-plans'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import { TeamTaskCard } from './TeamTaskCard'
+import { TeamCoordinatorGroupCard } from './TeamCoordinatorGroupCard'
+import {
+  filterTeamPlansByQuery,
+  groupTeamPlansByCoordinator,
+  type TeamBoardWorkspaceInfo
+} from './team-task-grouping'
 import {
   TeamTasksToolbar,
   type TeamTaskProjectOption,
@@ -17,17 +21,21 @@ import {
 
 type TeamTasksBoardProps = {
   plans: readonly TeamDashboardPlan[]
-  workspaces?: readonly DashboardWorkspace[]
+  workspaces?: readonly TeamBoardWorkspaceInfo[]
   repoIconsByRepoId?: Record<string, RepoIcon | null>
   loading: boolean
   error: boolean
   onRefresh: () => void
   onOpenSession?: (args: TeamDashboardRevealArgs) => void
+  query?: string
+  /** Clears the externally owned search text, so the no-match state's clear action recovers fully. */
+  onClearQuery?: () => void
+  onProjectMenuOpenChange?: (open: boolean) => void
 }
 
 function projectIdForPlan(
   plan: TeamDashboardPlan,
-  workspaceById: ReadonlyMap<string, DashboardWorkspace>
+  workspaceById: ReadonlyMap<string, TeamBoardWorkspaceInfo>
 ): string {
   return workspaceById.get(plan.workspaceId)?.repoId ?? plan.repoId
 }
@@ -39,7 +47,10 @@ export function TeamTasksBoard({
   loading,
   error,
   onRefresh,
-  onOpenSession
+  onOpenSession,
+  query,
+  onClearQuery,
+  onProjectMenuOpenChange
 }: TeamTasksBoardProps): React.JSX.Element {
   const t = useTranslate()
   const [status, setStatus] = useState<TeamTaskStatusFilter>('all')
@@ -71,7 +82,7 @@ export function TeamTasksBoard({
   }, [plans, repoIconsByRepoId, workspaceById])
   const effectiveProjectId =
     projectId === 'all' || projects.some((project) => project.id === projectId) ? projectId : 'all'
-  const filteredPlans = useMemo(
+  const statusAndProjectPlans = useMemo(
     () =>
       plans.filter(
         (plan) =>
@@ -81,10 +92,19 @@ export function TeamTasksBoard({
       ),
     [effectiveProjectId, plans, status, workspaceById]
   )
+  const filteredPlans = useMemo(
+    () => filterTeamPlansByQuery(statusAndProjectPlans, query ?? '', workspaceById),
+    [query, statusAndProjectPlans, workspaceById]
+  )
+  const groups = useMemo(
+    () => groupTeamPlansByCoordinator(filteredPlans, workspaceById),
+    [filteredPlans, workspaceById]
+  )
 
   const clearFilters = (): void => {
     setStatus('all')
     setProjectId('all')
+    onClearQuery?.()
   }
 
   return (
@@ -97,8 +117,10 @@ export function TeamTasksBoard({
         projects={projects}
         shown={filteredPlans.length}
         total={plans.length}
+        groupCount={groups.length}
         loading={loading}
         onRefresh={onRefresh}
+        onProjectMenuOpenChange={onProjectMenuOpenChange}
       />
       <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto p-3">
         {error ? (
@@ -143,19 +165,15 @@ export function TeamTasksBoard({
             }
           />
         ) : (
-          <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-3 lg:grid-cols-2">
-            {filteredPlans.map((plan) => {
-              const workspace = workspaceById.get(plan.workspaceId)
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
+            {groups.map((group) => {
+              const repoId = group.workspace?.repoId ?? group.repoId
               return (
-                <TeamTaskCard
-                  key={plan.planId}
-                  plan={plan}
-                  workspace={workspace}
-                  repoIcon={
-                    workspace
-                      ? (repoIconsByRepoId?.[workspace.repoId] ?? null)
-                      : (repoIconsByRepoId?.[plan.repoId] ?? null)
-                  }
+                <TeamCoordinatorGroupCard
+                  key={group.coordinatorSessionId}
+                  group={group}
+                  repoIcon={repoIconsByRepoId?.[repoId] ?? null}
+                  workspaceById={workspaceById}
                   onOpenSession={onOpenSession}
                 />
               )

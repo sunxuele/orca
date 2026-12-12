@@ -2,13 +2,21 @@ import React from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 import SidebarFilter from '../../worktree-list/controls/SidebarFilter'
+import WorkspaceBoardTeamTasksSearchField from '../search/WorkspaceBoardTeamTasksSearchField'
 import WorkspaceKanbanSearchField from '../search/WorkspaceKanbanSearchField'
 import WorkspaceKanbanSettingsMenu from './WorkspaceKanbanSettingsMenu'
+import { isWorkspaceBoardView, type WorkspaceBoardView } from './workspace-board-view'
 import { useTranslate } from '@/i18n/use-translate'
 
 type WorkspaceKanbanDrawerHeaderProps = {
+  activeView: WorkspaceBoardView
+  onActiveViewChange: (view: WorkspaceBoardView) => void
+  teamQuery: string
+  onTeamQueryChange: (query: string) => void
+  onClearTeamQuery: () => void
   selectedCount: number
   query: string
   isFiltering: boolean
@@ -31,6 +39,11 @@ type WorkspaceKanbanDrawerHeaderProps = {
 }
 
 export default function WorkspaceKanbanDrawerHeader({
+  activeView,
+  onActiveViewChange,
+  teamQuery,
+  onTeamQueryChange,
+  onClearTeamQuery,
   selectedCount,
   query,
   isFiltering,
@@ -52,11 +65,13 @@ export default function WorkspaceKanbanDrawerHeader({
   onClose
 }: WorkspaceKanbanDrawerHeaderProps): React.JSX.Element {
   const t = useTranslate()
+  const showingTeamTasks = activeView === 'teamTasks'
+
   return (
     <>
       <SheetHeader className="border-b border-worktree-sidebar-border px-4 py-3 pr-32">
         {/* SheetTitle renders the aria-labelledby h2; the input must be its sibling for valid markup. */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SheetTitle className="flex shrink-0 items-center gap-2 text-sm">
             <span>
               {t(
@@ -64,7 +79,7 @@ export default function WorkspaceKanbanDrawerHeader({
                 'Workspace board'
               )}
             </span>
-            {selectedCount > 1 ? (
+            {!showingTeamTasks && selectedCount > 1 ? (
               <span className="rounded-full bg-worktree-sidebar-accent px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {t(
                   'auto.components.sidebar.WorkspaceKanbanDrawerHeader.selectedCount',
@@ -74,16 +89,46 @@ export default function WorkspaceKanbanDrawerHeader({
               </span>
             ) : null}
           </SheetTitle>
-          <WorkspaceKanbanSearchField
-            query={query}
-            isFiltering={isFiltering}
-            isTooLarge={isTooLarge}
-            matchCount={matchCount}
-            totalCount={totalCount}
-            onQueryChange={onQueryChange}
-            onClear={onClearQuery}
-            onClose={onClose}
-          />
+          <ToggleGroup
+            type="single"
+            value={activeView}
+            onValueChange={(value) => {
+              if (isWorkspaceBoardView(value)) {
+                onActiveViewChange(value)
+              }
+            }}
+            variant="segmented"
+            size="xs"
+            density="compact"
+            className="shrink-0"
+            aria-label={t('workspaceBoard.views.label', 'Workspace board view')}
+          >
+            <ToggleGroupItem value="workspaces">
+              {t('workspaceBoard.views.workspaces', 'Workspaces')}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="teamTasks">
+              {t('workspaceBoard.views.teamTasks', 'Team tasks')}
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {showingTeamTasks ? (
+            <WorkspaceBoardTeamTasksSearchField
+              query={teamQuery}
+              onQueryChange={onTeamQueryChange}
+              onClear={onClearTeamQuery}
+              onClose={onClose}
+            />
+          ) : (
+            <WorkspaceKanbanSearchField
+              query={query}
+              isFiltering={isFiltering}
+              isTooLarge={isTooLarge}
+              matchCount={matchCount}
+              totalCount={totalCount}
+              onQueryChange={onQueryChange}
+              onClear={onClearQuery}
+              onClose={onClose}
+            />
+          )}
         </div>
         <SheetDescription className="sr-only">
           {t(
@@ -94,23 +139,27 @@ export default function WorkspaceKanbanDrawerHeader({
       </SheetHeader>
 
       <div className="absolute right-3 top-2.5 flex items-center gap-1">
-        <SidebarFilter
-          preserveWorkspaceBoardOpen
-          tooltipSide="top"
-          contentSide="bottom"
-          onMenuOpenChange={onFilterMenuOpenChange}
-        />
-        <WorkspaceKanbanSettingsMenu
-          workspaceStatuses={workspaceStatuses}
-          syncTaskStatusFromWorkspaceBoard={syncTaskStatusFromWorkspaceBoard}
-          onSyncTaskStatusFromWorkspaceBoardChange={onSyncTaskStatusFromWorkspaceBoardChange}
-          onRenameStatus={onRenameStatus}
-          onChangeStatusColor={onChangeStatusColor}
-          onChangeStatusIcon={onChangeStatusIcon}
-          onMoveStatus={onMoveStatus}
-          onRemoveStatus={onRemoveStatus}
-          onAddStatus={onAddStatus}
-        />
+        {!showingTeamTasks ? (
+          <>
+            <SidebarFilter
+              preserveWorkspaceBoardOpen
+              tooltipSide="top"
+              contentSide="bottom"
+              onMenuOpenChange={onFilterMenuOpenChange}
+            />
+            <WorkspaceKanbanSettingsMenu
+              workspaceStatuses={workspaceStatuses}
+              syncTaskStatusFromWorkspaceBoard={syncTaskStatusFromWorkspaceBoard}
+              onSyncTaskStatusFromWorkspaceBoardChange={onSyncTaskStatusFromWorkspaceBoardChange}
+              onRenameStatus={onRenameStatus}
+              onChangeStatusColor={onChangeStatusColor}
+              onChangeStatusIcon={onChangeStatusIcon}
+              onMoveStatus={onMoveStatus}
+              onRemoveStatus={onRemoveStatus}
+              onAddStatus={onAddStatus}
+            />
+          </>
+        ) : null}
         <Button
           variant="ghost"
           size="icon-xs"

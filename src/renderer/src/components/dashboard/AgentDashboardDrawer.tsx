@@ -3,11 +3,9 @@ import { useAppStore } from '@/store'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { revealDashboardAgent } from './navigation/reveal-dashboard-agent'
-import { revealTeamSession } from './navigation/reveal-team-session'
 import { AgentKanbanBoard } from './board/AgentKanbanBoard'
 import { isXtermHelperTextarea } from '../terminal-pane/input/focus/regular-terminal-focus-ownership'
 import type { DashboardRevealAgentArgs as AgentRevealArgs } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { TeamDashboardRevealArgs } from '../../../../shared/orchestration/team-dashboard-plans'
 import {
   isWorkspaceBoardKeepOpenTarget,
   useWorkspaceKanbanOutsideDismiss
@@ -65,17 +63,6 @@ function AgentDashboardDrawerBody({
     },
     [onClose, onFocusHandoff]
   )
-  const handleOpenTeamSession = useCallback(
-    (args: TeamDashboardRevealArgs) => {
-      if (revealTeamSession(args)) {
-        onFocusHandoff()
-      } else {
-        onClose()
-      }
-    },
-    [onClose, onFocusHandoff]
-  )
-
   // Hand off to pop-out mode instead of retaining a drawer inconsistent with the setting.
   const handleSwitchToPopout = useCallback(() => {
     onFocusHandoff()
@@ -89,7 +76,6 @@ function AgentDashboardDrawerBody({
       containerClassName="h-full w-full bg-transparent"
       onAckAgent={handleAckAgent}
       onRevealAgent={handleRevealAgent}
-      onOpenTeamSession={handleOpenTeamSession}
       onBrowserForeground={onFocusHandoff}
       onClose={onClose}
       headerActions={

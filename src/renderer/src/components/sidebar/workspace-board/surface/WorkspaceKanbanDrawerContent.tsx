@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -23,6 +23,13 @@ import { useWorkspaceKanbanNativeDrag } from '../drag/use-workspace-kanban-nativ
 import { useWorkspaceKanbanRenderLifecycle } from './use-workspace-kanban-render-lifecycle'
 import { buildWorktreeManualOrderCatalog } from '../../worktree-list/drag/worktree-manual-order-catalog'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
+import type { TeamDashboardRevealArgs } from '../../../../../../shared/orchestration/team-dashboard-plans'
+import type { TeamBoardWorkspaceInfo } from '../../../dashboard/team/team-task-grouping'
+import { revealTeamSession } from '../../../dashboard/navigation/reveal-team-session'
+import WorkspaceBoardTeamTasksPane from './WorkspaceBoardTeamTasksPane'
+import type { WorkspaceBoardView } from './workspace-board-view'
 import {
   useAllOfferedWorkspaceStatuses,
   useWorkspaceBoardStatuses
@@ -41,6 +48,37 @@ export default function WorkspaceKanbanDrawerContent({
   const allWorktrees = useAllWorktrees()
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const repoMap = useRepoMap()
+  const projectGroups = useAppStore((s) => s.projectGroups)
+  const [activeView, setActiveView] = useState<WorkspaceBoardView>('workspaces')
+  const [teamQuery, setTeamQuery] = useState('')
+  const clearTeamQuery = useCallback(() => setTeamQuery(''), [])
+  const teamWorkspaces = useMemo<TeamBoardWorkspaceInfo[]>(() => {
+    const projectGroupNameById = new Map(projectGroups.map((group) => [group.id, group.name]))
+    const worktreeEntries = allWorktrees.map((worktree) => ({
+      worktreeId: worktree.id,
+      repoId: worktree.repoId,
+      repoName: repoMap.get(worktree.repoId)?.displayName ?? worktree.repoId,
+      worktreeName: worktree.displayName
+    }))
+    // Folder workspaces are not in allWorktrees, so the team board needs their synthetic rows too.
+    const folderEntries = (folderWorkspaces ?? []).map((folderWorkspace) => {
+      const worktree = getFolderWorkspaceWorktree(folderWorkspace)
+      return {
+        worktreeId: worktree.id,
+        repoId: worktree.repoId,
+        repoName: projectGroupNameById.get(folderWorkspace.projectGroupId) ?? folderWorkspace.name,
+        worktreeName: worktree.displayName
+      }
+    })
+    return [...worktreeEntries, ...folderEntries]
+  }, [allWorktrees, folderWorkspaces, projectGroups, repoMap])
+  const repoIconsByRepoId = useMemo(() => {
+    const icons: Record<string, RepoIcon | null> = {}
+    for (const [repoId, repo] of repoMap) {
+      icons[repoId] = repo.repoIcon ?? null
+    }
+    return icons
+  }, [repoMap])
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
@@ -182,6 +220,15 @@ export default function WorkspaceKanbanDrawerContent({
     // Only the board’s own close paths bypass its explicit drag/outside-dismiss rules.
     onOpenChange(false)
   }, [onOpenChange])
+  const handleOpenTeamSession = useCallback(
+    (args: TeamDashboardRevealArgs) => {
+      // Stay open when the session is gone so the card is not dismissed without a destination.
+      if (revealTeamSession(args)) {
+        onOpenChange(false)
+      }
+    },
+    [onOpenChange]
+  )
   const {
     handleRenameStatus,
     handleChangeStatusColor,
@@ -222,6 +269,7 @@ export default function WorkspaceKanbanDrawerContent({
 
   return (
     <WorkspaceKanbanDrawerView
+      activeView={activeView}
       areaSelectionOverlayRef={areaSelectionOverlayRef}
       boardRef={boardRef}
       dragPreview={dragPreview}
@@ -237,7 +285,24 @@ export default function WorkspaceKanbanDrawerContent({
       sidebarOpen={sidebarOpen}
       sidebarWidth={sidebarWidth}
       statusBarVisible={statusBarVisible}
+      teamTasksPane={
+        activeView === 'teamTasks' ? (
+          <WorkspaceBoardTeamTasksPane
+            workspaces={teamWorkspaces}
+            repoIconsByRepoId={repoIconsByRepoId}
+            query={teamQuery}
+            onClearQuery={clearTeamQuery}
+            onOpenSession={handleOpenTeamSession}
+            onProjectMenuOpenChange={onMenuOpenChange}
+          />
+        ) : null
+      }
       headerProps={{
+        activeView,
+        onActiveViewChange: setActiveView,
+        teamQuery,
+        onTeamQueryChange: setTeamQuery,
+        onClearTeamQuery: clearTeamQuery,
         selectedCount: renderedSelectedWorktrees.length,
         query,
         isFiltering: hasQuery,

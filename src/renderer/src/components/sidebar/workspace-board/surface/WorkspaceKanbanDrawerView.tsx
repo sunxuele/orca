@@ -4,8 +4,10 @@ import WorkspaceKanbanDrawerHeader from './WorkspaceKanbanDrawerHeader'
 import WorkspaceKanbanLaneGrid from '../viewport/WorkspaceKanbanLaneGrid'
 import WorkspaceKanbanPinDropTarget from '../drag/WorkspaceKanbanPinDropTarget'
 import WorkspaceKanbanSheet from './WorkspaceKanbanSheet'
+import type { WorkspaceBoardView } from './workspace-board-view'
 
 type WorkspaceKanbanDrawerViewProps = {
+  activeView: WorkspaceBoardView
   areaSelectionOverlayRef: React.RefObject<HTMLDivElement | null>
   boardRef: React.RefObject<HTMLDivElement | null>
   dragPreview: boolean
@@ -23,6 +25,7 @@ type WorkspaceKanbanDrawerViewProps = {
   sidebarOpen: boolean
   sidebarWidth: number
   statusBarVisible: boolean
+  teamTasksPane: React.ReactNode
 }
 
 export default function WorkspaceKanbanDrawerView(
@@ -41,30 +44,41 @@ export default function WorkspaceKanbanDrawerView(
       statusBarVisible={props.statusBarVisible}
     >
       <WorkspaceKanbanDrawerHeader {...props.headerProps} />
-      <div
-        ref={props.boardRef}
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-3"
-        data-workspace-board-selection-surface=""
-        onPointerDownCapture={props.onCardPointerDownCapture}
-        onPointerDown={props.onAreaSelectionPointerDown}
-      >
-        <WorkspaceKanbanAreaSelectionOverlay ref={props.areaSelectionOverlayRef} />
+      {props.activeView === 'teamTasks' ? (
+        // Why no selection surface, pin target, or pointer handlers here: they would swallow team-task clicks.
         <div
-          className="pointer-events-none absolute left-1/2 top-1/2 size-6 -translate-x-1/2 -translate-y-1/2"
-          data-contextual-tour-target="workspace-board-center"
-        />
-        <WorkspaceKanbanPinDropTarget
-          isDragOver={props.pinDragOver}
-          onDragOver={props.onPinDragOver}
-          onDragLeave={props.onPinDragLeave}
-        />
-        <div
-          ref={props.laneGridProps.laneScrollerRef}
-          className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden scrollbar-sleek"
+          ref={props.boardRef}
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+          data-workspace-board-team-tasks-surface=""
         >
-          <WorkspaceKanbanLaneGrid {...props.laneGridProps} />
+          {props.teamTasksPane}
         </div>
-      </div>
+      ) : (
+        <div
+          ref={props.boardRef}
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-3"
+          data-workspace-board-selection-surface=""
+          onPointerDownCapture={props.onCardPointerDownCapture}
+          onPointerDown={props.onAreaSelectionPointerDown}
+        >
+          <WorkspaceKanbanAreaSelectionOverlay ref={props.areaSelectionOverlayRef} />
+          <div
+            className="pointer-events-none absolute left-1/2 top-1/2 size-6 -translate-x-1/2 -translate-y-1/2"
+            data-contextual-tour-target="workspace-board-center"
+          />
+          <WorkspaceKanbanPinDropTarget
+            isDragOver={props.pinDragOver}
+            onDragOver={props.onPinDragOver}
+            onDragLeave={props.onPinDragLeave}
+          />
+          <div
+            ref={props.laneGridProps.laneScrollerRef}
+            className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden scrollbar-sleek"
+          >
+            <WorkspaceKanbanLaneGrid {...props.laneGridProps} />
+          </div>
+        </div>
+      )}
     </WorkspaceKanbanSheet>
   )
 }

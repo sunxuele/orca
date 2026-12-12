@@ -34,8 +34,10 @@ type TeamTasksToolbarProps = {
   projects: readonly TeamTaskProjectOption[]
   shown: number
   total: number
+  groupCount?: number
   loading: boolean
   onRefresh: () => void
+  onProjectMenuOpenChange?: (open: boolean) => void
 }
 
 function isTeamTaskStatusFilter(value: string): value is TeamTaskStatusFilter {
@@ -63,8 +65,10 @@ export function TeamTasksToolbar({
   projects,
   shown,
   total,
+  groupCount,
   loading,
-  onRefresh
+  onRefresh,
+  onProjectMenuOpenChange
 }: TeamTasksToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const selectedProject = projects.find((project) => project.id === projectId)
@@ -93,7 +97,7 @@ export function TeamTasksToolbar({
         ))}
       </ToggleGroup>
 
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={onProjectMenuOpenChange}>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="xs" className="min-w-0">
             <Filter className="size-3" />
@@ -133,6 +137,13 @@ export function TeamTasksToolbar({
           total
         })}
       </span>
+      {groupCount !== undefined ? (
+        <span className="text-2xs tabular-nums text-muted-foreground">
+          {t('dashboardPopout.teamTasks.filters.coordinators', 'Coordinators: {{count}}', {
+            count: groupCount
+          })}
+        </span>
+      ) : null}
 
       <Button
         variant="outline"

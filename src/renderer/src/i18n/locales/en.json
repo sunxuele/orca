@@ -26160,14 +26160,7 @@
       "done": "Done"
     },
     "title": "Agents",
-    "views": {
-      "label": "Dashboard view",
-      "agents": "Agents",
-      "teamTasks": "Team tasks"
-    },
     "teamTasks": {
-      "title": "Team tasks",
-      "total": "{{count}} plans",
       "loading": "Loading team tasks…",
       "refreshing": "Refreshing…",
       "refresh": "Refresh",
@@ -26190,6 +26183,7 @@
         "project": "Project",
         "allProjects": "All projects",
         "results": "{{shown}} of {{total}}",
+        "coordinators": "Coordinators: {{count}}",
         "clear": "Clear filters"
       },
       "card": {
@@ -26200,13 +26194,33 @@
         "coordinator": "Coordinator",
         "noSteps": "No steps planned yet.",
         "reworkAttempt": "Rework · attempt {{count}}",
-        "reportAndError": "Report and error",
         "error": "Error",
         "report": "Report",
         "review": "Review",
         "dependsOn": "Depends on {{key}}",
         "reviewAccepted": "Accepted",
         "reviewRework": "Rework requested"
+      },
+      "group": {
+        "openMainSession": "Open main session",
+        "tasks": "Tasks: {{count}}",
+        "active": "In progress: {{count}}",
+        "completed": "Completed: {{count}}",
+        "cancelled": "Cancelled: {{count}}"
+      },
+      "flow": {
+        "label": "Step flow",
+        "stage": "Stage {{stage}}",
+        "parallelStage": "Stage {{stage}} · Parallel",
+        "viewDetails": "View details",
+        "hideDetails": "Hide details"
+      },
+      "detail": {
+        "title": "Step details",
+        "objective": "Objective",
+        "close": "Collapse details",
+        "noDetails": "No report, error, or review notes yet.",
+        "workerSession": "Open worker session"
       },
       "error": {
         "title": "Could not load team tasks",
@@ -28224,6 +28238,17 @@
       "truncated": "Some favourites could not be listed. Manage your favourites in Jira to narrow the list.",
       "clear": "Clear Jira favourite",
       "activeLabel": "Jira favourites: {{name}}"
+    }
+  },
+  "workspaceBoard": {
+    "views": {
+      "label": "Workspace board view",
+      "workspaces": "Workspaces",
+      "teamTasks": "Team tasks"
+    },
+    "search": {
+      "teamTasks": "Search team tasks",
+      "clear": "Clear search"
     }
   },
   "workspaceSpace": {

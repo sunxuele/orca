@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { LayoutGrid, ListTree, XIcon } from 'lucide-react'
+import { XIcon } from 'lucide-react'
 import {
   DASHBOARD_BUCKET_ORDER,
   type DashboardBucket,
@@ -7,13 +7,11 @@ import {
   type DashboardSnapshot,
   type DashboardRevealAgentArgs as AgentRevealArgs
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { TeamDashboardRevealArgs } from '../../../../../shared/orchestration/team-dashboard-plans'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
 import { AgentDashboardToolbar } from './AgentDashboardToolbar'
@@ -25,8 +23,6 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { createDashboardBoardProjection, type DashboardLane } from './agent-board-projection'
 import { dashboardCardIndex } from '../snapshot/dashboard-card-changes'
-import { TeamTasksBoard } from '../team/TeamTasksBoard'
-import { useTeamDashboardPlans } from '../team/use-team-dashboard-plans'
 
 /** Relay acknowledgments to the main renderer; optional calls tolerate dev-HMR preload skew until restart. */
 function ackAgentViaPopoutRelay(paneKey: string, intent: AgentSubjectReadIntent): void {
@@ -37,13 +33,6 @@ function ackAgentViaPopoutRelay(paneKey: string, intent: AgentSubjectReadIntent)
 function revealAgentViaPopoutRelay(args: AgentRevealArgs): void {
   void window.api.dashboard.revealAgent?.(args)
 }
-
-/** Team chats reveal by session id; the main window owns the tab lookup. */
-function revealTeamSessionViaPopoutRelay(args: TeamDashboardRevealArgs): void {
-  void window.api.dashboard.revealTeamSession?.(args)
-}
-
-type DashboardView = 'agents' | 'teamTasks'
 
 function bucketLabel(bucket: DashboardBucket, t: Translate = translate): string {
   switch (bucket) {
@@ -126,8 +115,6 @@ type AgentKanbanBoardProps = {
   onAckAgent?: (paneKey: string, intent: AgentSubjectReadIntent) => void
   /** Default to the pop-out IPC relay; in-window hosts activate locally and close their overlay. */
   onRevealAgent?: (args: AgentRevealArgs) => void
-  /** Default to the pop-out IPC relay; in-window hosts activate locally and close their overlay. */
-  onOpenTeamSession?: (args: TeamDashboardRevealArgs) => void
   /** In-window hosts provide a close control; pop-outs use native window controls. */
   onClose?: () => void
   onBrowserForeground?: () => void
@@ -141,14 +128,11 @@ export function AgentKanbanBoard({
   containerClassName = 'h-screen w-screen',
   onAckAgent = ackAgentViaPopoutRelay,
   onRevealAgent = revealAgentViaPopoutRelay,
-  onOpenTeamSession = revealTeamSessionViaPopoutRelay,
   onClose,
   onBrowserForeground,
   headerActions
 }: AgentKanbanBoardProps): React.JSX.Element {
   const t = useTranslate()
-  const [view, setView] = useState<DashboardView>('agents')
-  const teamTasks = useTeamDashboardPlans()
   const visibleBuckets = useMemo(
     () =>
       DASHBOARD_BUCKET_ORDER.filter((bucket) => bucket !== 'idle' || snapshot.showIdle === true),
@@ -176,9 +160,6 @@ export function AgentKanbanBoard({
   }, [hasRelativeTimestamps])
 
   useEffect(() => {
-    if (view !== 'agents') {
-      return
-    }
     const handleSearchShortcut = (event: KeyboardEvent): void => {
       const platform = getShortcutPlatform()
       const usesPlatformModifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
@@ -196,7 +177,7 @@ export function AgentKanbanBoard({
     }
     document.addEventListener('keydown', handleSearchShortcut)
     return () => document.removeEventListener('keydown', handleSearchShortcut)
-  }, [view])
+  }, [])
 
   // Resolve open dialogs by paneKey across bucket moves; retain vanished cards until dismissal but clear routing because PTY IDs can be reused.
   const [openedCard, setOpenedCard] = useState<DashboardCard | null>(null)
@@ -250,44 +231,11 @@ export function AgentKanbanBoard({
         className={cn('relative flex flex-col bg-background text-foreground', containerClassName)}
       >
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
-          <h1 className="sr-only">
-            {view === 'agents'
-              ? t('dashboardPopout.title', 'Agents')
-              : t('dashboardPopout.teamTasks.title', 'Team tasks')}
-          </h1>
-          <ToggleGroup
-            type="single"
-            value={view}
-            onValueChange={(next) => {
-              if (next === 'agents' || next === 'teamTasks') {
-                setView(next)
-                if (next === 'teamTasks') {
-                  setOpenedCard(null)
-                }
-              }
-            }}
-            variant="segmented"
-            size="xs"
-            density="compact"
-            aria-label={t('dashboardPopout.views.label', 'Dashboard view')}
-          >
-            <ToggleGroupItem value="agents">
-              <LayoutGrid className="size-3.5" />
-              {t('dashboardPopout.views.agents', 'Agents')}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="teamTasks">
-              <ListTree className="size-3.5" />
-              {t('dashboardPopout.views.teamTasks', 'Team tasks')}
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <span className="hidden text-[11px] text-muted-foreground sm:inline">
-            {view === 'agents'
-              ? t('dashboardPopout.total', '{{count}} total', {
-                  count: visibleCards.length
-                })
-              : t('dashboardPopout.teamTasks.total', '{{count}} plans', {
-                  count: teamTasks.plans.length
-                })}
+          <h1 className="shrink-0 text-sm font-medium">{t('dashboardPopout.title', 'Agents')}</h1>
+          <span className="hidden text-2xs text-muted-foreground sm:inline">
+            {t('dashboardPopout.total', '{{count}} total', {
+              count: visibleCards.length
+            })}
           </span>
           {headerActions || onClose ? (
             <div className="ml-auto flex items-center gap-1">
@@ -305,56 +253,42 @@ export function AgentKanbanBoard({
             </div>
           ) : null}
         </div>
-        {view === 'agents' ? (
-          <>
-            <AgentDashboardToolbar
-              cards={visibleCards}
-              filterOptions={snapshot.filterOptions}
-              filteredCount={visibleBuckets.reduce(
-                (count, bucket) => count + lanes[bucket].indexes.length,
-                0
-              )}
-              query={query}
-              onQueryChange={setQuery}
-              filters={filters}
-              onFiltersChange={setFilters}
-              searchInputRef={searchInputRef}
-            />
-            <div className="scrollbar-sleek flex min-h-0 flex-1 overflow-x-auto p-3">
-              {/* Auto margins center the capped board and collapse during horizontal overflow. */}
-              <div className="mx-auto flex w-full max-w-[1280px] gap-3">
-                {visibleBuckets.map((bucket) => (
-                  <KanbanColumn
-                    key={bucket}
-                    bucket={bucket}
-                    cards={snapshot.cards}
-                    lane={lanes[bucket]}
-                    repoIconsByRepoId={snapshot.repoIconsByRepoId}
-                    now={now}
-                    dialogPaneKey={openedCard?.paneKey ?? null}
-                    onOpenTerminal={handleOpenTerminal}
-                  />
-                ))}
-              </div>
-            </div>
-            <AgentTerminalDialog
-              card={dialogCard}
-              onOpenChange={handleDialogOpenChange}
-              onReveal={onRevealAgent}
-              onBrowserForeground={onBrowserForeground}
-            />
-          </>
-        ) : (
-          <TeamTasksBoard
-            plans={teamTasks.plans}
-            workspaces={snapshot.workspaces}
-            repoIconsByRepoId={snapshot.repoIconsByRepoId}
-            loading={teamTasks.loading}
-            error={teamTasks.error}
-            onRefresh={teamTasks.refresh}
-            onOpenSession={onOpenTeamSession}
-          />
-        )}
+        <AgentDashboardToolbar
+          cards={visibleCards}
+          filterOptions={snapshot.filterOptions}
+          filteredCount={visibleBuckets.reduce(
+            (count, bucket) => count + lanes[bucket].indexes.length,
+            0
+          )}
+          query={query}
+          onQueryChange={setQuery}
+          filters={filters}
+          onFiltersChange={setFilters}
+          searchInputRef={searchInputRef}
+        />
+        <div className="scrollbar-sleek flex min-h-0 flex-1 overflow-x-auto p-3">
+          {/* Auto margins center the capped board and collapse during horizontal overflow. */}
+          <div className="mx-auto flex w-full max-w-[1280px] gap-3">
+            {visibleBuckets.map((bucket) => (
+              <KanbanColumn
+                key={bucket}
+                bucket={bucket}
+                cards={snapshot.cards}
+                lane={lanes[bucket]}
+                repoIconsByRepoId={snapshot.repoIconsByRepoId}
+                now={now}
+                dialogPaneKey={openedCard?.paneKey ?? null}
+                onOpenTerminal={handleOpenTerminal}
+              />
+            ))}
+          </div>
+        </div>
+        <AgentTerminalDialog
+          card={dialogCard}
+          onOpenChange={handleDialogOpenChange}
+          onReveal={onRevealAgent}
+          onBrowserForeground={onBrowserForeground}
+        />
       </div>
     </TooltipProvider>
   )

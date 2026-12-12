@@ -10,9 +10,9 @@ import { TeamTasksBoard } from './TeamTasksBoard'
 const workspaces: DashboardWorkspace[] = [
   {
     repoId: 'repo-alpha',
-    worktreeId: 'repo-alpha::C:\\worktrees\\dashboard-team-cards',
+    worktreeId: 'repo-alpha::C:\\worktrees\\dashboard-team-flow',
     repoName: 'Orca',
-    worktreeName: 'dashboard-team-cards',
+    worktreeName: 'dashboard-team-flow',
     hostKind: 'local',
     executionHostId: 'local',
     workspaceKind: 'worktree'
@@ -71,102 +71,176 @@ function step(
 }
 
 const activePlan: TeamDashboardPlan = {
-  planId: 'team_dashboard_cards',
+  planId: 'team_dashboard_flow',
   sessionId: 'coordinator-session-dashboard',
-  workspaceId: 'repo-alpha::C:\\worktrees\\dashboard-team-cards',
+  workspaceId: 'repo-alpha::C:\\worktrees\\dashboard-team-flow',
   repoId: 'repo-alpha',
-  objective: 'Ship the project-level team tasks view for the Agent Dashboard',
+  objective: 'Ship the grouped team flow board in the workspace board drawer',
   status: 'active',
-  revision: 6,
+  revision: 7,
   summary: null,
   updatedAt: '2026-01-01T10:05:00.000Z',
-  progress: { total: 4, accepted: 1, running: 1, awaitingReview: 1, pending: 0, failed: 1 },
+  progress: { total: 5, accepted: 2, running: 1, awaitingReview: 1, pending: 0, failed: 1 },
   coordinator: {
     agent: 'codex',
     model: 'gpt-5-codex',
     effort: 'high',
-    responsibility: 'Coordinate implementation and review',
+    responsibility: 'Coordinate board grouping, DAG layout and review',
     sessionId: 'coordinator-session-dashboard'
   },
   steps: [
     step({
-      key: 'implement',
-      memberId: 'member-implement',
+      key: 'layout',
+      memberId: 'member-layout',
       role: 'worker-1',
       agent: 'claude',
       model: '["anthropic","claude-sonnet-4-5"]',
       effort: 'xhigh',
-      responsibility: 'Implement the team task card',
-      objective: 'Add the view switch, status/project filters, and engineering card layout.',
+      responsibility: 'Implement the grouped board layout',
+      objective: 'Render coordinator group headers with single-column task sections.',
       status: 'accepted',
       attempt: 1,
       dependsOn: [],
-      taskId: 'task_implement',
-      workerSessionId: 'worker-session-implement',
-      reportSummary: 'Added the view switch, filters, and card hierarchy.',
+      taskId: 'task_layout',
+      workerSessionId: 'worker-session-layout',
+      reportSummary: 'Grouped headers and single-column task sections render.',
       reviewDecision: 'accept',
-      reviewReason: 'Layout and semantic tokens look consistent.'
+      reviewReason: 'Hierarchy matches the workspace board.'
     }),
     step({
-      key: 'verify',
-      memberId: 'member-verify',
+      key: 'flow',
+      memberId: 'member-flow',
       role: 'worker-2',
       agent: 'codex',
       model: 'gpt-5-codex',
-      effort: 'medium',
-      responsibility: 'Review layout and state handling',
-      objective: 'Check narrow drawers, long objectives, and failed-step disclosure.',
-      status: 'running',
+      effort: 'high',
+      responsibility: 'Build the step-flow layering',
+      objective: 'Layer plan steps into parallel stages with dependency arrows.',
+      status: 'accepted',
       attempt: 1,
-      dependsOn: ['implement'],
-      taskId: 'task_verify',
-      workerSessionId: 'worker-session-verify'
+      dependsOn: [],
+      taskId: 'task_flow',
+      workerSessionId: 'worker-session-flow',
+      reportSummary: 'DAG layering and arrow connectors are wired.',
+      reviewDecision: 'accept'
     }),
     step({
-      key: 'review',
-      memberId: 'member-implement',
+      key: 'integrate',
+      memberId: 'member-layout',
       role: 'worker-1',
       agent: 'claude',
       model: '["anthropic","claude-sonnet-4-5"]',
       effort: 'xhigh',
-      responsibility: 'Implement the team task card',
-      objective: 'Capture the fixture in light and dark themes.',
-      status: 'awaitingReview',
-      attempt: 2,
-      dependsOn: ['verify'],
-      taskId: 'task_review',
-      workerSessionId: 'worker-session-review',
-      reportSummary: 'Fixture captured; waiting for the design review.'
+      responsibility: 'Integrate the flow into each task',
+      objective: 'Join parallel stage columns into collapsible task sections.',
+      status: 'running',
+      attempt: 1,
+      dependsOn: ['layout', 'flow'],
+      taskId: 'task_integrate',
+      workerSessionId: 'worker-session-integrate'
     }),
     step({
-      key: 'polish',
-      memberId: 'member-verify',
+      key: 'verify',
+      memberId: 'member-flow',
       role: 'worker-2',
       agent: 'codex',
       model: 'gpt-5-codex',
       effort: 'medium',
-      responsibility: 'Review layout and state handling',
-      objective: 'Remove any horizontal overflow at the drawer width.',
-      status: 'failed',
+      responsibility: 'Verify collapsed step details',
+      objective: 'Confirm failed steps stay collapsed until their node is clicked.',
+      status: 'awaitingReview',
       attempt: 2,
-      dependsOn: ['review'],
+      dependsOn: ['integrate'],
+      taskId: 'task_verify',
+      workerSessionId: 'worker-session-verify',
+      reportSummary: 'Failed step details stay closed by default.'
+    }),
+    step({
+      key: 'polish',
+      memberId: 'member-flow',
+      role: 'worker-2',
+      agent: 'codex',
+      model: 'gpt-5-codex',
+      effort: 'medium',
+      responsibility: 'Polish narrow drawers',
+      objective: 'Remove horizontal overflow at the workspace board drawer width.',
+      status: 'failed',
+      attempt: 3,
+      dependsOn: ['verify'],
       taskId: 'task_polish',
       workerSessionId: null,
-      error: 'Overflow at 720px: the progress row wrapped past the card edge.'
+      error: 'Overflow at 720px: the stage header wrapped past the card edge.'
     })
   ]
 }
 
 const completedPlan: TeamDashboardPlan = {
+  planId: 'team_dashboard_guidance',
+  sessionId: 'coordinator-session-dashboard',
+  workspaceId: 'repo-alpha::C:\\worktrees\\dashboard-team-flow',
+  repoId: 'repo-alpha',
+  objective: 'Document coordinator grouping and step-flow disclosure',
+  status: 'completed',
+  revision: 3,
+  summary: 'Delivered the grouping and disclosure guidance.',
+  updatedAt: '2026-01-01T10:00:00.000Z',
+  progress: { total: 2, accepted: 2, running: 0, awaitingReview: 0, pending: 0, failed: 0 },
+  coordinator: {
+    agent: 'codex',
+    model: 'gpt-5-codex',
+    effort: 'high',
+    responsibility: 'Coordinate board grouping, DAG layout and review',
+    sessionId: 'coordinator-session-dashboard'
+  },
+  steps: [
+    step({
+      key: 'draft',
+      memberId: 'member-guidance',
+      role: 'worker-1',
+      agent: 'claude',
+      model: '["anthropic","claude-sonnet-4-5"]',
+      effort: 'medium',
+      responsibility: 'Draft the grouping guidance',
+      objective: 'Write the coordinator grouping and aggregate-count rules.',
+      status: 'accepted',
+      attempt: 1,
+      dependsOn: [],
+      taskId: 'task_guidance_draft',
+      workerSessionId: 'worker-session-guidance-draft',
+      reportSummary: 'Grouping and aggregate counts are documented.',
+      reviewDecision: 'accept'
+    }),
+    step({
+      key: 'publish',
+      memberId: 'member-guidance',
+      role: 'worker-1',
+      agent: 'claude',
+      model: '["anthropic","claude-sonnet-4-5"]',
+      effort: 'medium',
+      responsibility: 'Draft the grouping guidance',
+      objective: 'Publish the disclosure guidance with the board release.',
+      status: 'accepted',
+      attempt: 1,
+      dependsOn: ['draft'],
+      taskId: 'task_guidance_publish',
+      workerSessionId: 'worker-session-guidance-publish',
+      reportSummary: 'Guidance linked from the dashboard settings.',
+      reviewDecision: 'accept',
+      reviewReason: 'Ready to ship.'
+    })
+  ]
+}
+
+const designPlan: TeamDashboardPlan = {
   planId: 'team_design_docs',
   sessionId: 'coordinator-session-design',
   workspaceId: 'folder:design-home',
   repoId: 'design-home',
-  objective: 'Document the team task card density and status vocabulary',
+  objective: 'Document the team task density and status vocabulary',
   status: 'completed',
   revision: 3,
-  summary: 'Delivered the card guidance and status vocabulary.',
-  updatedAt: '2026-01-01T09:40:00.000Z',
+  summary: 'Delivered the density guidance and status vocabulary.',
+  updatedAt: '2026-01-01T09:50:00.000Z',
   progress: { total: 2, accepted: 2, running: 0, awaitingReview: 0, pending: 0, failed: 0 },
   coordinator: {
     agent: 'claude',
@@ -222,7 +296,7 @@ const cancelledPlan: TeamDashboardPlan = {
   objective: 'Delete the legacy dashboard experiment',
   status: 'cancelled',
   revision: 2,
-  summary: 'Superseded by the dashboard rewrite.',
+  summary: 'Superseded by the workspace board rewrite.',
   updatedAt: '2026-01-01T09:20:00.000Z',
   progress: { total: 1, accepted: 0, running: 0, awaitingReview: 0, pending: 1, failed: 0 },
   coordinator: {
@@ -251,12 +325,34 @@ const cancelledPlan: TeamDashboardPlan = {
   ]
 }
 
+const fixturePlans = [activePlan, completedPlan, designPlan, cancelledPlan]
+
 export const populated = defineFixture({
   width: 1180,
   render: () => (
     <div className="flex min-h-[840px] w-full flex-col bg-background text-foreground">
       <TeamTasksBoard
-        plans={[activePlan, completedPlan, cancelledPlan]}
+        plans={fixturePlans}
+        workspaces={workspaces}
+        repoIconsByRepoId={repoIconsByRepoId}
+        loading={false}
+        error={false}
+        onRefresh={() => {}}
+        onOpenSession={() => {}}
+      />
+    </div>
+  )
+})
+
+export const stepDetailsOpen = defineFixture({
+  width: 1180,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-team-step-key="polish"]')?.click()
+  },
+  render: () => (
+    <div className="flex min-h-[840px] w-full flex-col bg-background text-foreground">
+      <TeamTasksBoard
+        plans={fixturePlans}
         workspaces={workspaces}
         repoIconsByRepoId={repoIconsByRepoId}
         loading={false}
