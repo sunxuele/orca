@@ -3,7 +3,6 @@ import { isStructuredAgentId } from '../../../../shared/agent-session/lifecycle/
 import { startWorker } from '../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerFollowUp } from '../../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'
 import { getActiveDispatchForTask } from '../db/dispatch-context/task-dispatch-reconciliation'
-import { keepPaneOpen } from '../db/worker-terminal/worker-bound-terminals'
 import { withTeamAuthority, sessionCaller } from './team-authority'
 import { readTeamPlans, writeTeamPlan, type TeamPlan } from './team-store'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -95,8 +94,8 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext): Promise<boo
         )
       )
       const dispatch = getActiveDispatchForTask(db, step.taskId)
-      if (dispatch?.assignee_pane_key) {
-        keepPaneOpen(db, dispatch.assignee_pane_key)
+      if (dispatch) {
+        db.retainWorkerTerminalResource(dispatch.id)
       }
       if (!dispatch) {
         throw new Error(

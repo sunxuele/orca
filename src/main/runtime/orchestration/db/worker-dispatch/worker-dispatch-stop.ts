@@ -11,12 +11,12 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
+import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import {
-  beginLifecycleWriteTransaction,
-  commitLifecycleWriteTransaction,
-  rollbackLifecycleWriteTransaction,
-  transitionLifecycleWithDb
-} from '../lifecycle-transition'
+  reconcileFederatedWorkerStop,
+  resumeFederatedWorkerForTerminalRelay
+} from './worker-dispatch-federated-stop'
+export { reconcileFederatedWorkerStop, resumeFederatedWorkerForTerminalRelay }
 
 export function isDispatchProcessCurrent(
   this: OrchestrationDb,
@@ -167,40 +167,55 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
   }
 }
 
-export function reconcileFederatedWorkerStop(
+/** Settle a kept-open worker whose turn this runtime proved stopped; the user's tab stays owned and retained. */
+export function settleKeptOpenWorkerStop(
   this: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  runtimeEpoch: string
 ): WorkerDispatchRow {
-  const transaction = beginLifecycleWriteTransaction(this.db, 'federated_worker_stop_reconcile')
+  this.db.exec('BEGIN IMMEDIATE')
   try {
     const worker = this.getWorkerDispatch(dispatchId)
     const dispatch = this.getDispatchContextById(dispatchId)
-    if (!worker || !dispatch || !this.getFederatedDispatch(dispatchId)) {
-      throw new OrchestrationError(
-        'dispatch_not_found',
-        `Federated Dispatch ${dispatchId} was not found.`
-      )
+    if (!dispatch) {
+      throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
     }
-    if (worker.state === 'stopped') {
-      commitLifecycleWriteTransaction(this.db, transaction)
-      return worker
-    }
-    if (!['stopping', 'stop_unknown'].includes(worker.state)) {
+    if (!worker) {
       throw new OrchestrationError(
         'dispatch_inactive',
-        `Federated Dispatch ${dispatchId} cannot reconcile stop from ${worker.state}.`
+        `Dispatch ${dispatchId} has no worker to stop.`
       )
+    }
+    if (['succeeded', 'failed', 'stopped', 'abandoned'].includes(worker.state)) {
+      this.db.exec('COMMIT')
+      return worker
+    }
+    if (
+      !['starting', 'start_unknown', 'ready', 'stopping', 'stop_unknown'].includes(worker.state)
+    ) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        `Dispatch ${dispatchId} cannot stop from ${worker.state}.`
+      )
+    }
+    const now = new Date().toISOString()
+    let from = worker.state
+    if (from !== 'stopping' && from !== 'stop_unknown') {
+      transitionLifecycleWithDb(this.db, {
+        entity: 'worker',
+        id: dispatchId,
+        from,
+        to: 'stopping',
+        projection: { stage: 'stop_requested', runtime_epoch: runtimeEpoch, updated_at: now }
+      })
+      from = 'stopping'
     }
     transitionLifecycleWithDb(this.db, {
       entity: 'worker',
       id: dispatchId,
-      from: worker.state,
+      from,
       to: 'stopped',
-      projection: {
-        stage: 'process_stopped',
-        last_error: null,
-        updated_at: new Date().toISOString()
-      }
+      projection: { stage: 'process_stopped', runtime_epoch: runtimeEpoch, updated_at: now }
     })
     if (['pending', 'dispatched'].includes(dispatch.status)) {
       transitionLifecycleWithDb(this.db, {
@@ -209,49 +224,17 @@ export function reconcileFederatedWorkerStop(
         from: dispatch.status,
         to: 'failed',
         projection: {
-          completed_at: dispatch.completed_at ?? new Date().toISOString(),
+          capability_revoked_at: dispatch.capability_revoked_at ?? now,
+          completed_at: now,
           last_failure: 'stopped'
         }
       })
     }
     reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
     this.closeQuestionsForDispatch(dispatchId)
-    commitLifecycleWriteTransaction(this.db, transaction)
-    return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(this.db, transaction)
-    throw error
-  }
-}
-
-export function resumeFederatedWorkerForTerminalRelay(
-  this: OrchestrationDb,
-  dispatchId: string
-): WorkerDispatchRow {
-  this.db.exec('BEGIN IMMEDIATE')
-  try {
-    const worker = this.getWorkerDispatch(dispatchId)
-    const dispatch = this.getDispatchContextById(dispatchId)
-    if (!worker || !dispatch || worker.state !== 'stopping') {
-      throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)
-    }
-    transitionLifecycleWithDb(this.db, {
-      entity: 'worker',
-      id: dispatchId,
-      from: 'stopping',
-      to: 'ready',
-      projection: { stage: 'remote_report_pending', updated_at: new Date().toISOString() }
-    })
-    const task = this.getTask(dispatch.task_id)
-    if (task?.status === 'blocked') {
-      transitionLifecycleWithDb(this.db, {
-        entity: 'task',
-        id: dispatch.task_id,
-        from: 'blocked',
-        to: 'dispatched'
-      })
-    }
+    markUnreadFollowUpMail(this, dispatchId)
     this.db.exec('COMMIT')
+    this.crewChanges.notify(new Set(['topology']))
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {
     this.db.exec('ROLLBACK')
@@ -296,6 +279,7 @@ export type WorkerDispatchStopMethods = {
   listHelperDispatchIds: typeof listHelperDispatchIds
   beginWorkerStop: typeof beginWorkerStop
   settleWorkerStop: typeof settleWorkerStop
+  settleKeptOpenWorkerStop: typeof settleKeptOpenWorkerStop
   reconcileFederatedWorkerStop: typeof reconcileFederatedWorkerStop
   resumeFederatedWorkerForTerminalRelay: typeof resumeFederatedWorkerForTerminalRelay
   markWorkerStopUnknown: typeof markWorkerStopUnknown
@@ -308,6 +292,7 @@ export function attachWorkerDispatchStop(ctor: { prototype: object }): void {
     listHelperDispatchIds,
     beginWorkerStop,
     settleWorkerStop,
+    settleKeptOpenWorkerStop,
     reconcileFederatedWorkerStop,
     resumeFederatedWorkerForTerminalRelay,
     markWorkerStopUnknown

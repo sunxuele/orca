@@ -3,6 +3,8 @@ import type { RpcContext } from '../../rpc/core'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { TeamOperationInput } from '../../../../shared/rpc-contract/orchestration/team-params'
 import { stopWorkerAndHelpers } from '../../rpc/methods/orchestration/worker/worker-stop'
+import { settleKeptOpenWorkerInPlace } from '../../rpc/methods/orchestration/worker/stop/kept-open-worker-stop'
+import { OrchestrationError } from '../orchestration-error'
 import { getActiveDispatchForTask } from '../db/dispatch-context/task-dispatch-reconciliation'
 import { orchestrationDbWorker } from '../db/reader-worker/orchestration-reader-client'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
@@ -164,6 +166,13 @@ async function advanceCoordinatorPlans(sessionId: string, ctx: RpcContext) {
       try {
         await stopWorkerAndHelpers(ctx.runtime, dispatch.id, undefined)
       } catch (error) {
+        if (
+          error instanceof OrchestrationError &&
+          error.code === 'terminal_kept_open' &&
+          (await settleKeptOpenWorkerInPlace(ctx.runtime, dispatch.id))
+        ) {
+          continue
+        }
         // A kept-open terminal must not block unrelated plans; its live dispatch keeps the slot.
         console.warn('[team] cancelled plan worker stop deferred', plan.id, dispatch.id, error)
       }
