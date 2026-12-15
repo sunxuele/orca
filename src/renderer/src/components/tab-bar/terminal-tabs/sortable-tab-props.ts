@@ -4,6 +4,16 @@ import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import type { StructuredChatTabNamingFailure } from '@/runtime/native-chat/naming/structured-conversation-name'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+
+/** 原生聊天标签页对应的存活会话标识，用于本地别名、常用与引用复制。 */
+export type LiveSessionTabInfo = {
+  hostId: ExecutionHostId
+  sessionId: string
+  workspaceName: string
+  /** 未套用引用别名前的显示标题。 */
+  title: string
+}
 
 /** What the strip draws for a terminal or native chat tab; never a source of agent identity. */
 type SortableTabModel = Pick<
@@ -61,4 +71,6 @@ export type SortableTabProps = {
   unread?: boolean
   /** A forked chat: the title carries the fork mark; the hover card names the source. */
   fork?: { describeSource: () => string; markedTitle: string }
+  /** Set for native chat tabs whose owning host is known. */
+  liveSession?: LiveSessionTabInfo
 }

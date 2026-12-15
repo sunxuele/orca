@@ -22757,6 +22757,21 @@
         "namesAndMore": "{{names}} 等"
       }
     },
+    "liveSessionIdentity": {
+      "setAlias": "设置引用别名…",
+      "editAlias": "编辑引用别名…",
+      "clearAlias": "清除引用别名",
+      "pinToFrequent": "固定到常用对话",
+      "unpinFromFrequent": "取消固定常用对话",
+      "copyReference": "复制对话引用",
+      "referenceCopied": "已复制对话引用",
+      "referenceCopyFailed": "无法复制对话引用",
+      "aliasTitle": "引用别名",
+      "aliasLabel": "引用别名",
+      "aliasPlaceholder": "显示在 @ 引用、标签页和侧边栏",
+      "saveAlias": "保存别名",
+      "cancel": "取消"
+    },
     "agentSessionContinuation": {
       "preparingContext": "正在准备已保存的聊天上下文…",
       "handOffToAnotherAgent": "交接给智能体",
@@ -22794,11 +22809,39 @@
     },
     "liveSessionMention": {
       "untitled": "未命名会话",
+      "pinned": "已固定",
+      "groupPinned": "固定",
+      "groupRecent": "最近引用",
+      "groupCurrentWorkspace": "当前工作区",
+      "groupSameProject": "其他工作区",
+      "groupOtherProjects": "其他项目",
+      "roleCoordinator": "协调者",
+      "roleWorker": "执行者",
+      "roleBot": "机器人",
+      "roleChat": "对话",
       "statusWorking": "工作中",
       "statusWaiting": "等待中",
       "statusBlocked": "已阻塞",
       "statusIdle": "空闲",
       "statusDone": "已完成"
+    },
+    "liveSessionReference": {
+      "untitled": "未命名会话",
+      "statusWorking": "工作中",
+      "statusWaiting": "等待中",
+      "statusBlocked": "已阻塞",
+      "statusDone": "已完成",
+      "statusIdle": "空闲",
+      "statusClosed": "已关闭",
+      "statusOffline": "离线",
+      "statusLoading": "加载中…",
+      "statusUnknown": "状态不可用",
+      "previewLoading": "正在加载预览…",
+      "previewFailed": "无法加载预览",
+      "previewNoMessages": "暂无最近消息",
+      "previewLastUser": "最近提问",
+      "previewLastAssistant": "最近回复",
+      "openSession": "打开会话"
     },
     "terminalPane": {
       "TerminalContextMenu": {

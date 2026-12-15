@@ -55,7 +55,14 @@ export function useBotGroupComposerRoom(
   const namesKey = memberBots.map((bot) => bot.name).join('\n')
   const mentionNames = useMemo(() => (namesKey ? namesKey.split('\n') : []), [namesKey])
   const changeGroup = useLatestHandler(onGroupChange)
-  const liveSessions = useBotLiveSessionMentions(group?.hostId ?? null)
+  const memberSessionIds = useMemo(
+    () => group?.members.map((member) => member.sessionId) ?? [],
+    [group]
+  )
+  const liveSessions = useBotLiveSessionMentions(group?.hostId ?? null, {
+    workspaceId: group?.folderWorkspaceId ?? null,
+    excludeSessionIds: memberSessionIds
+  })
   const room = useMemo<NativeChatComposerRoom | undefined>(
     () =>
       group && {

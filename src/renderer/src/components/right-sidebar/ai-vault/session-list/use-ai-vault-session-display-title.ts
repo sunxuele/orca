@@ -10,6 +10,7 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { useStructuredChatNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { useLiveSessionPreferences } from '@/lib/agent-session/live-session-preferences'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 
@@ -51,18 +52,22 @@ export function useAiVaultSessionDisplayTitle(
     () => null
   )
   const naming = useStructuredChatNaming(session.executionHostId, owner?.sessionId)
+  const livePreferences = useLiveSessionPreferences(owner ? session.executionHostId : null)
   const room = botGroupRoomOfRow(useBotGroups(owner !== undefined), session)
   if (room) {
     return { title: room.label, forked: false }
   }
+  const alias = owner ? livePreferences[owner.sessionId]?.alias : undefined
   return owner
     ? {
-        title: structuredChatDisplayName(
-          customLabel,
-          naming.name,
-          session.title,
-          naming.userNamed ? 'user' : undefined
-        ),
+        title:
+          alias ??
+          structuredChatDisplayName(
+            customLabel,
+            naming.name,
+            session.title,
+            naming.userNamed ? 'user' : undefined
+          ),
         forked: naming.forkSourceId !== null
       }
     : { title: terminalTabTitle || savedTerminalName || session.title, forked: false }

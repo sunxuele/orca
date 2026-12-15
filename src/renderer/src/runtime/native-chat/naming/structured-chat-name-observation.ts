@@ -16,6 +16,10 @@ import {
   type StructuredChatTabNames
 } from './structured-chat-tab-name'
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import {
+  liveSessionPreferencesRevision,
+  subscribeLiveSessionPreferences
+} from '@/lib/agent-session/live-session-preferences'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
@@ -45,7 +49,11 @@ export function getStructuredChatTabNames(): StructuredChatTabNames {
   const state = useAppStore.getState()
   // The chat list keeps its identity across terminal title and focus writes, so those skip the rescan.
   const chats = getStructuredAgentSessionTabs(state.unifiedTabsByWorktree)
-  const nextInputs = [chats, ...structuredAgentSessionOwnerInputs(state)]
+  const nextInputs = [
+    chats,
+    ...structuredAgentSessionOwnerInputs(state),
+    liveSessionPreferencesRevision()
+  ]
   if (shallow(inputs, nextInputs) && namingStatesMatchLive()) {
     return snapshot
   }
@@ -71,6 +79,7 @@ export function getStructuredChatTabNames(): StructuredChatTabNames {
         !previous ||
         previous.owner !== value.owner ||
         previous.sessionId !== value.sessionId ||
+        previous.alias !== value.alias ||
         previous.savedName !== value.savedName
       )
     })
@@ -128,9 +137,11 @@ function observe(): () => void {
       reconcile()
     }
   })
+  const stopPreferences = subscribeLiveSessionPreferences(notice)
   reconcile()
   return () => {
     stopStore()
+    stopPreferences()
     feeds.forEach((stop) => stop())
   }
 }

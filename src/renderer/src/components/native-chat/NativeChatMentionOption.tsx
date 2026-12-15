@@ -1,4 +1,6 @@
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { Pin } from 'lucide-react'
 import { FilenameFirstPath } from '@/components/file-actions/file-path-cursor-tooltip'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import { isFolderPath } from '../../../../shared/quick-open/quick-open-folder-paths'
@@ -55,6 +57,34 @@ export function NativeChatMentionOption({
   member: NativeChatRoomMention | undefined
   match?: NativeChatRoomMemberMatch
 }): React.JSX.Element {
+  const t = useTranslate()
+  if (member?.liveSession) {
+    // 存活对话双行：标题+状态 / 工作区、智能体、身份与时间。
+    const live = member.liveSession
+    const paused = Boolean(member.unavailable)
+    return (
+      <>
+        {member.icon}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 truncate">
+              <Highlighted text={member.name} hits={match?.nameHits} muted={paused} />
+            </span>
+            {live.pinned ? (
+              <Pin
+                aria-label={t('components.liveSessionMention.pinned', 'Pinned')}
+                className="size-3 shrink-0 text-muted-foreground"
+              />
+            ) : null}
+            <span className="shrink-0 text-2xs text-muted-foreground">{live.statusLabel}</span>
+          </span>
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
+            {live.rowSecondary ?? live.secondary}
+          </span>
+        </span>
+      </>
+    )
+  }
   if (member) {
     const paused = Boolean(member.unavailable)
     return (

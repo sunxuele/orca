@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { botLiveSessionMentionToken, botLiveSessionMentions } from './bot-live-session-mention'
+import {
+  botLiveSessionMentionLabel,
+  botLiveSessionMentionToken,
+  botLiveSessionMentions
+} from './bot-live-session-mention'
 import { botGroupAudience, botGroupDraftAudience } from './bot-group-mentions'
 
 describe('bot live session mentions', () => {
@@ -18,6 +22,18 @@ describe('bot live session mentions', () => {
     const mentions = botLiveSessionMentions(text)
     expect(mentions.map(({ sessionId }) => sessionId)).toEqual(['session-1', 'session-2'])
     expect(mentions.map(({ start, end }) => text.slice(start, end))).toEqual([first, second])
+  })
+
+  it('decodes a token title once, keeping literal entities, @, backticks and brackets', () => {
+    const titles = [
+      'Fix @everyone and [retry] `ship`',
+      'A & B, literal &amp; and \\[path\\] \\ end',
+      'Line\nTab\tend'
+    ]
+    for (const title of titles) {
+      const token = botLiveSessionMentionToken({ sessionId: 'session-1', title })
+      expect(botLiveSessionMentionLabel(token)).toBe(title.trim().replace(/[\r\n\t]+/g, ' '))
+    }
   })
 
   it('keeps a session title @ from addressing or broadcasting to group members', () => {

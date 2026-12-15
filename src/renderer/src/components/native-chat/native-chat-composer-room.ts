@@ -31,6 +31,7 @@ import { useNativeChatMentionGroupSelection } from './composer/pickers/use-nativ
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
 import {
   highlightedNativeChatMentionValue,
+  nativeChatLiveSessionDetailMatches,
   orderNativeChatMentionValues
 } from './composer/pickers/native-chat-mention-groups'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
@@ -48,7 +49,12 @@ export function useNativeChatMentionNameMatches(
   const botChatRoom = useContext(NativeChatBotChatRoomContext)
   const mentions = (ownRoom ?? botChatRoom)?.mentions
   return useMemo(
-    () => (mentions ? (query: string) => nativeChatRoomNameMatches(mentions, query) : undefined),
+    () =>
+      mentions
+        ? (query: string) =>
+            nativeChatRoomNameMatches(mentions, query) ||
+            nativeChatLiveSessionDetailMatches(mentions, query)
+        : undefined,
     [mentions]
   )
 }

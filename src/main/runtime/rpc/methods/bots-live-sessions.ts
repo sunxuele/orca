@@ -1,4 +1,8 @@
-import { listBotLiveSessions } from '../../../bots/bot-live-session-reader'
+import { BotLiveSessionPreviewParams } from '../../../../shared/rpc-contract/bots-live-session-params'
+import {
+  listBotLiveSessions,
+  readBotLiveSessionPreview
+} from '../../../bots/bot-live-session-reader'
 import { isAgentRpcCaller, type RpcCallerIdentity } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 
@@ -21,6 +25,15 @@ export const BOT_LIVE_SESSION_METHODS = [
     handler: async (_params, context) => {
       requireHumanUiCaller(context.caller)
       return { sessions: await listBotLiveSessions(context.runtime) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.liveSessions.preview',
+    ...notShared('workspace'),
+    params: BotLiveSessionPreviewParams,
+    handler: async (params, context) => {
+      requireHumanUiCaller(context.caller)
+      return readBotLiveSessionPreview(context.runtime, params.sessionId)
     }
   })
 ]

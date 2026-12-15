@@ -59,7 +59,9 @@ export function useBotChatComposerRoom(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
   /** Where the chat's host reads chat picks, its bot's own chats list under it. */
-  selfChats = false
+  selfChats = false,
+  /** The chat's own real session id, excluded from live-session mentions by id. */
+  sessionId: string | null = null
 ): NativeChatBotChatRoom | undefined {
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
@@ -69,7 +71,10 @@ export function useBotChatComposerRoom(
     mentions: liveMentions,
     opened: openLiveSessions,
     token: liveToken
-  } = useBotLiveSessionMentions(botsEnabled ? hostId : null)
+  } = useBotLiveSessionMentions(botsEnabled ? hostId : null, {
+    workspaceId: workspaceId ?? null,
+    excludeSessionId: sessionId
+  })
   const groups = useBotGroups(botsEnabled && hostId !== null)
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
@@ -296,7 +301,12 @@ export function BotWorkspaceChatRoom({
   const hostBots = useMemo(() => bots.filter((bot) => bot.hostId === hostId), [bots, hostId])
   const ownBot = (self && hostBots.find((bot) => isSameBot(bot, self))) || null
   const picker = useBotChatPicker(hostId, hostBots, ownBot, sessionId)
-  const room = useBotChatComposerRoom(workspaceId ?? undefined, hostId, picker.selfId !== null)
+  const room = useBotChatComposerRoom(
+    workspaceId ?? undefined,
+    hostId,
+    picker.selfId !== null,
+    sessionId
+  )
   // Bots a draft names show as they are now, room or not: deleted, paused or renamed.
   const mentionTargets = useBotMentionTargets(hostId)
   const chatTitle = useBotChatMentionTitle(hostId)

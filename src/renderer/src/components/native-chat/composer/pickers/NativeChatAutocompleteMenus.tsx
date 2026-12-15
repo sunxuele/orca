@@ -23,6 +23,8 @@ import {
   PickerOptionButton,
   PickerStatus
 } from './NativeChatPickerParts'
+import { LiveSessionPreview } from '../../LiveSessionReference'
+import { NativeChatLiveSessionGroupHint } from './NativeChatLiveSessionGroupHint'
 import { NativeChatMentionChatList } from './NativeChatMentionChatList'
 import { NativeChatMentionGroupList } from './NativeChatMentionGroupList'
 import { NativeChatPickerOption } from './NativeChatPickerOption'
@@ -283,7 +285,11 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         onPointerEnter={member?.id ? () => setHovered(member.id ?? null) : undefined}
         title={room ? nativeChatMentionTitle(path, room.mentions) : undefined}
         // Room for the Chats action; important, as the row's own px-2 comes later in the CSS.
-        className={cn(member && 'items-center', opens && '!pr-20')}
+        className={cn(
+          member && 'items-center',
+          member?.liveSession && 'h-auto py-1',
+          opens && '!pr-20'
+        )}
       >
         <NativeChatMentionOption
           value={path}
@@ -297,6 +303,18 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         ) : null}
       </PickerOptionButton>
     )
+    if (member?.liveSession) {
+      return (
+        <LiveSessionPreview
+          key={path}
+          hostId={member.liveSession.hostId}
+          sessionId={member.liveSession.sessionId}
+          active={selected}
+        >
+          {row}
+        </LiveSessionPreview>
+      )
+    }
     if (!opens || !chats) {
       return row
     }
@@ -321,6 +339,21 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
       </div>
     )
   }
+  const liveSessionStart = bots + groups
+  const liveRows: React.ReactNode[] = []
+  let previousGroupKey: string | null = null
+  for (const [offset, path] of files
+    .slice(liveSessionStart, liveSessionStart + sessions)
+    .entries()) {
+    const group = room ? memberOf(path)?.liveSession?.group : undefined
+    if (group && group.key !== previousGroupKey) {
+      liveRows.push(
+        <NativeChatLiveSessionGroupHint key={`live-group:${group.key}:${offset}`} group={group} />
+      )
+      previousGroupKey = group.key
+    }
+    liveRows.push(option(path, liveSessionStart + offset))
+  }
   // In a room the polite region counts what Enter can pick.
   return (
     <PickerListbox id={listboxId} maxHeight={room ? 'calc(var(--spacing) * 74)' : undefined}>
@@ -336,11 +369,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         {files.slice(bots, bots + groups).map((path, index) => option(path, index + bots))}
       </div>
       {sessions > 0 ? <PickerGroupHeading kind="sessions" /> : null}
-      <div className="flex flex-col gap-0.5">
-        {files
-          .slice(bots + groups, bots + groups + sessions)
-          .map((path, index) => option(path, index + bots + groups))}
-      </div>
+      <div className="flex flex-col gap-0.5">{liveRows}</div>
       {agentCount > 0 ? <PickerGroupHeading kind="agents" /> : null}
       <div className="flex flex-col gap-0.5">
         {files

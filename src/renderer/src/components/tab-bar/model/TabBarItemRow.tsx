@@ -21,7 +21,6 @@ import {
   forkMarkedNameText,
   forkSourceTooltipText
 } from '../../native-chat/fork/fork-marked-name-text'
-import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
 import {
@@ -49,6 +48,7 @@ import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLiveSessionTabInfo } from './use-live-session-tab-info'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
 type TabBarItemRowProps = {
@@ -176,6 +176,11 @@ function TabBarItemRow({
     displayTitleOverride !== undefined && displayTitleBase !== undefined
       ? { label: displayTitleOverride, baseTitle: displayTitleBase }
       : undefined
+  const { liveAlias, customLabel, title, liveSession } = useLiveSessionTabInfo(
+    effectiveItem.type === 'agent-session' ? effectiveItem.data : undefined,
+    conversationName,
+    chatNaming.userNamed
+  )
   const dragData: TabDragItemData = {
     kind: 'tab',
     worktreeId,
@@ -186,10 +191,10 @@ function TabBarItemRow({
     label: getTabDragLabel(
       effectiveItem,
       generatedTabTitlesEnabled,
-      conversationName,
+      liveAlias ?? conversationName,
       t,
       terminalDisambiguation,
-      chatNaming.userNamed
+      chatNaming.userNamed || liveAlias !== undefined
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
@@ -240,14 +245,10 @@ function TabBarItemRow({
     const chatTab = effectiveItem.data
     const effectiveAgent = liveAgent ?? chatTab.agentSessionAgent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
-    const customLabel = chatNaming.userNamed && conversationName ? null : chatTab.customLabel
     const forkSourceId = chatNaming.forkSourceId
     const fork = forkSourceId
       ? {
-          markedTitle: forkMarkedNameText(
-            t,
-            customLabel ?? stripLeadingAgentTitleDecoration(conversationName ?? chatTab.label)
-          ),
+          markedTitle: forkMarkedNameText(t, liveAlias ?? title),
           describeSource: () =>
             forkSourceTooltipText(
               t,
@@ -277,6 +278,7 @@ function TabBarItemRow({
         onToggleExpand={() => {}}
         canSplitTerminal={false}
         nativeChat={nativeChat}
+        liveSession={liveSession}
         // A tab the user named does not show the generated name, so neither does its failure.
         namingFailure={customLabel || chatNaming.userNamed ? null : namingFailure}
         fork={fork}

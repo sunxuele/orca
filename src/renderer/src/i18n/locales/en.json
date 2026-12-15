@@ -25016,6 +25016,21 @@
         "namesAndMore": "{{names}} and more"
       }
     },
+    "liveSessionIdentity": {
+      "setAlias": "Set Reference Alias…",
+      "editAlias": "Edit Reference Alias…",
+      "clearAlias": "Clear Reference Alias",
+      "pinToFrequent": "Pin to Frequent Conversations",
+      "unpinFromFrequent": "Unpin from Frequent Conversations",
+      "copyReference": "Copy Conversation Reference",
+      "referenceCopied": "Conversation reference copied",
+      "referenceCopyFailed": "Could not copy conversation reference",
+      "aliasTitle": "Reference alias",
+      "aliasLabel": "Reference alias",
+      "aliasPlaceholder": "Shown in @ references, tabs and sidebar",
+      "saveAlias": "Save Alias",
+      "cancel": "Cancel"
+    },
     "agentSessionContinuation": {
       "preparingContext": "Preparing saved chat context…",
       "handOffToAnotherAgent": "Hand off to agent",
@@ -25053,11 +25068,39 @@
     },
     "liveSessionMention": {
       "untitled": "Untitled session",
+      "pinned": "Pinned",
+      "groupPinned": "Pinned",
+      "groupRecent": "Recent references",
+      "groupCurrentWorkspace": "Current workspace",
+      "groupSameProject": "Other workspaces",
+      "groupOtherProjects": "Other projects",
+      "roleCoordinator": "Coordinator",
+      "roleWorker": "Worker",
+      "roleBot": "Bot",
+      "roleChat": "Chat",
       "statusWorking": "Working",
       "statusWaiting": "Waiting",
       "statusBlocked": "Blocked",
       "statusIdle": "Idle",
       "statusDone": "Done"
+    },
+    "liveSessionReference": {
+      "untitled": "Untitled session",
+      "statusWorking": "Working",
+      "statusWaiting": "Waiting",
+      "statusBlocked": "Blocked",
+      "statusDone": "Done",
+      "statusIdle": "Idle",
+      "statusClosed": "Closed",
+      "statusOffline": "Offline",
+      "statusLoading": "Loading…",
+      "statusUnknown": "Status unavailable",
+      "previewLoading": "Loading preview…",
+      "previewFailed": "Couldn't load preview",
+      "previewNoMessages": "No recent messages",
+      "previewLastUser": "Latest prompt",
+      "previewLastAssistant": "Latest reply",
+      "openSession": "Open session"
     },
     "status": {
       "bar": {

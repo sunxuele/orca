@@ -2,7 +2,8 @@ import { BOT_LIVE_SESSION_MENTION_PREFIX } from '../../../../../../shared/bots/b
 import {
   nativeChatMentionValue,
   type NativeChatBotGroupMention,
-  type NativeChatComposerRoom
+  type NativeChatComposerRoom,
+  type NativeChatRoomMention
 } from '../native-chat-composer-types'
 
 export type NativeChatMentionCategory = 'bot' | 'group' | 'live'
@@ -28,6 +29,35 @@ export function nativeChatMentionCategory(
     return 'group'
   }
   return isNativeChatLiveSessionMention(value) ? 'live' : 'bot'
+}
+
+/** 含空格的 `@` 查询继续匹配存活对话的别名、标题、工作区、项目或智能体。 */
+export function nativeChatLiveSessionDetailMatches(
+  mentions: readonly NativeChatRoomMention[] | undefined,
+  query: string
+): boolean {
+  const trimmed = query.trim().toLowerCase()
+  if (!trimmed || !mentions) {
+    return false
+  }
+  const live = mentions.filter((mention) => mention.liveSession && !mention.unavailable)
+  if (live.length === 0) {
+    return false
+  }
+  if (
+    /\s$/.test(query) &&
+    live.some((mention) => {
+      const title = mention.liveSession?.originalTitle.trim().toLowerCase()
+      return mention.name.trim().toLowerCase() === trimmed || title === trimmed
+    })
+  ) {
+    return false
+  }
+  const words = trimmed.split(/\s+/).filter(Boolean)
+  return live.some((mention) => {
+    const haystack = (mention.liveSession?.searchText ?? '').toLowerCase()
+    return words.every((word) => haystack.includes(word))
+  })
 }
 
 /** Count recent leading rows that are bots, leaving live sessions in their own section. */
@@ -76,6 +106,19 @@ export function orderNativeChatMentionValues(
     } else {
       bots.push(value)
     }
+  }
+  if (sessions.length > 1) {
+    const order = new Map(
+      room.mentions.flatMap((mention) =>
+        mention.liveSession
+          ? [[nativeChatMentionValue(mention), mention.liveSession.order] as const]
+          : []
+      )
+    )
+    sessions.sort(
+      (left, right) =>
+        (order.get(left) ?? Number.MAX_SAFE_INTEGER) - (order.get(right) ?? Number.MAX_SAFE_INTEGER)
+    )
   }
   return [...bots, ...groups, ...sessions]
 }

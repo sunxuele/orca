@@ -7,6 +7,7 @@ import type { NativeChatStructuredComposerTransport } from './submit/native-chat
 import type { NativeChatComposerNotice } from './controls/native-chat-composer-notice'
 import type { NativeChatRecallSource } from '../drafts/native-chat-sent-prompt-history'
 import type { OrchestrationAgentReference } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export type NativeChatBotGroupMentionMember = {
   key: string
@@ -22,6 +23,56 @@ export type NativeChatBotGroupMention = {
   icon?: React.ReactNode
   members: readonly NativeChatBotGroupMentionMember[]
   defaultLabel: string
+}
+
+export type NativeChatLiveSessionRole = 'coordinator' | 'worker' | 'bot' | 'chat'
+
+export type NativeChatLiveSessionGroupKind =
+  | 'pinned'
+  | 'recent'
+  | 'current-workspace'
+  | 'same-project'
+  | 'other-project'
+
+/** A visible group boundary in the live-session section of `@`. */
+export type NativeChatLiveSessionGroup = {
+  kind: NativeChatLiveSessionGroupKind
+  key: string
+  workspaceName: string
+  projectName?: string
+}
+
+/** A live session row in `@`: its display identity, search terms, and the reference it inserts. */
+export type NativeChatLiveSessionMention = {
+  hostId: ExecutionHostId
+  sessionId: string
+  originalTitle: string
+  alias?: string
+  /** Reference-readable label: workspace / alias-or-title, with a short ID when needed. */
+  referenceLabel: string
+  /** Search haystack: alias, original title, workspace, project, agent, role/team and short ID. */
+  searchText: string
+  workspaceName: string
+  projectName?: string
+  provider?: string
+  providerLabel?: string
+  role?: NativeChatLiveSessionRole
+  roleLabel?: string
+  teamName?: string
+  statusLabel: string
+  activityAt?: number
+  relativeTime?: string
+  pinned: boolean
+  duplicate: boolean
+  shortId: string
+  /** Sort index inside the live-session section. */
+  order: number
+  /** Group boundary this row belongs to; a shared heading shows workspace/project once per group. */
+  group?: NativeChatLiveSessionGroup
+  /** Second line: workspace/project, agent, true identity, relative time and duplicate/unnamed ID. */
+  secondary: string
+  /** Displayed second line; omits the group heading's workspace/project once the group shows it. */
+  rowSecondary?: string
 }
 
 /** A room target `@` lists, e.g. a bot group's member or another bot from a bot's chat. */
@@ -48,6 +99,8 @@ export type NativeChatRoomMention = {
   dimmed?: true
   /** A bot group this row opens one level down to pick recipients. */
   group?: NativeChatBotGroupMention
+  /** A live session's display identity, preview target and inserted reference. */
+  liveSession?: NativeChatLiveSessionMention
 }
 
 /** A multi-agent room: `@` names members, and the reply control reads the draft. A bot's own chat

@@ -261,6 +261,7 @@ import {
   BotUpdate,
   WorktreeReleaseBotHome
 } from './bots-lifecycle-params'
+import { BotLiveSessionPreviewParams } from './bots-live-session-params'
 import {
   BotConnectorOffer,
   BotConnectors,
@@ -1518,6 +1519,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.links.unlink': BotLinkedAccount,
   'bots.list': null,
   'bots.liveSessions.list': null,
+  'bots.liveSessions.preview': BotLiveSessionPreviewParams,
   'bots.lookAround.lookNow': BotLookNow,
   'bots.lookAround.set': BotLookAroundSet,
   'bots.memory.edit': BotMemoryEdit,

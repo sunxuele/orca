@@ -9,6 +9,7 @@ import {
 } from '../session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionStatusFeed } from '../status/structured-agent-session-status-feed'
 import { structuredChatShownName } from './structured-chat-shown-name'
+import { readLiveSessionPreferences } from '@/lib/agent-session/live-session-preferences'
 
 type ChatTabNameSource = Pick<
   Tab,
@@ -31,6 +32,7 @@ export function resolveStructuredChatTabName(
   return {
     owner,
     sessionId: tab.entityId,
+    alias: readLiveSessionPreferences(owner)[tab.entityId]?.alias ?? null,
     savedName:
       structuredChatDisplayName(
         tab.customLabel,
@@ -44,6 +46,7 @@ export function resolveStructuredChatTabName(
 export type StructuredChatTabName = Readonly<{
   owner: ExecutionHostId | null
   sessionId: string
+  alias?: string | null
   savedName: string | null
 }>
 export type StructuredChatTabNames = ReadonlyMap<Tab, StructuredChatTabName>
@@ -55,7 +58,8 @@ export function projectedStructuredChatTabSavedName(
   return names.get(tab)?.savedName ?? (tab.customLabel?.trim() || null)
 }
 export function projectedStructuredChatTabName(tab: Tab, names: StructuredChatTabNames): string {
-  return projectedStructuredChatTabSavedName(tab, names) ?? tab.label
+  const info = names.get(tab)
+  return info?.alias ?? projectedStructuredChatTabSavedName(tab, names) ?? tab.label
 }
 export function readStructuredChatTabSavedName(
   tab: ChatTabNameSource,
@@ -66,7 +70,8 @@ export function readStructuredChatTabSavedName(
 
 /** The chat tab's shown label: its name, else the tab's default label. */
 export function readStructuredChatTabName(tab: ChatTabNameSource, state: AppState): string {
-  return readStructuredChatTabSavedName(tab, state) ?? tab.label
+  const resolved = resolveStructuredChatTabName(tab, state)
+  return resolved.alias ?? resolved.savedName ?? tab.label
 }
 
 /** Another chat's shown name and fork mark on this tab's host, read once (a fork tab's source,

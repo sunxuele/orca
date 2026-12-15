@@ -3,11 +3,17 @@ import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { botGroupMentionSegments } from '../../../../shared/bots/bot-group-mentions'
 import {
+  BOT_LIVE_SESSION_MENTION_PREFIX,
+  botLiveSessionMentionLabel,
+  botLiveSessionMentions
+} from '../../../../shared/bots/bot-live-session-mention'
+import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,
   botMentionLabel,
   botMentionTokens
 } from '../../../../shared/bots/bot-mention-context'
+import { LiveSessionReference } from './LiveSessionReference'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
 import {
   SLACK_MENTION_HREF,
@@ -29,7 +35,8 @@ export function withBoundBotMentions(
     return names
   }
   return content.includes(`](${BOT_ADDRESS_PREFIX}`) ||
-    content.includes(`](${BOT_CHAT_MENTION_PREFIX}`)
+    content.includes(`](${BOT_CHAT_MENTION_PREFIX}`) ||
+    content.includes(`](${BOT_LIVE_SESSION_MENTION_PREFIX}`)
     ? NO_NAMES
     : null
 }
@@ -49,6 +56,8 @@ export const NativeChatMentionEveryoneContext = createContext(true)
 // Hast property sanitize must let through to the span renderer.
 const MENTION_PROPERTY = 'dataOrcaMention'
 const BOT_CHAT_PROPERTY = 'dataOrcaBotChat'
+const LIVE_SESSION_PROPERTY = 'dataOrcaLiveSession'
+const LIVE_SESSION_LABEL_PROPERTY = 'dataOrcaLiveSessionLabel'
 const SKIPPED = new Set([
   'code',
   'inlineCode',
@@ -82,6 +91,34 @@ function mentionNodes(value: string, names: readonly string[], everyone: boolean
   return botGroupMentionSegments(value, names, everyone).map((segment) =>
     segment.mention ? mentionNode(segment.text) : { type: 'text', value: segment.text }
   )
+}
+
+// `[Session: <title>](live-session:<id>)` 是已发送的存活会话引用，标签动态显示、点击只定位原会话。
+function pickedLiveSession(node: MarkdownNode, source: string): MarkdownNode | null {
+  const { start, end } = node.position ?? {}
+  if (node.type !== 'link' || start?.offset === undefined || end?.offset === undefined) {
+    return null
+  }
+  const slice = source.slice(start.offset, end.offset)
+  if (!slice.startsWith('[Session: ')) {
+    return null
+  }
+  const [mention] = botLiveSessionMentions(slice)
+  if (!mention || mention.start !== 0 || mention.end !== slice.length) {
+    return null
+  }
+  const label = botLiveSessionMentionLabel(slice) || mention.sessionId
+  return {
+    type: 'text',
+    value: label,
+    data: {
+      hName: 'span',
+      hProperties: {
+        [LIVE_SESSION_PROPERTY]: mention.sessionId,
+        [LIVE_SESSION_LABEL_PROPERTY]: label
+      }
+    }
+  }
 }
 
 // `[Bot: <name>](bot:<id>)`, a bot picked in a workspace chat, parses as a link; it shows as its chip,
@@ -125,6 +162,10 @@ function splitMentions(
     if (child.type === 'text' && child.value !== undefined && !child.data) {
       return mentionNodes(child.value, names, everyone)
     }
+    const liveSession = pickedLiveSession(child, source)
+    if (liveSession) {
+      return [liveSession]
+    }
     const bot = (slackMentions ? slackMention(child) : null) ?? pickedBot(child, source)
     if (bot) {
       return [bot]
@@ -141,15 +182,42 @@ const MENTION_CHIP = 'rounded-sm bg-accent px-0.5 font-medium text-foreground'
 function MentionSpan({
   node: _node,
   'data-orca-bot-chat': chat,
+  'data-orca-live-session': liveSession,
+  'data-orca-live-session-label': liveSessionLabel,
+  children,
   ...props
-}: SpanProps & { 'data-orca-bot-chat'?: string }): React.JSX.Element {
+}: SpanProps & {
+  'data-orca-bot-chat'?: string
+  'data-orca-live-session'?: string
+  'data-orca-live-session-label'?: string
+}): React.JSX.Element {
+  if (liveSession) {
+    return (
+      <LiveSessionReference
+        sessionId={liveSession}
+        label={
+          typeof liveSessionLabel === 'string'
+            ? liveSessionLabel
+            : typeof children === 'string'
+              ? children
+              : liveSession
+        }
+      />
+    )
+  }
   if (chat) {
-    return <BotChatMentionChip {...props} chat={chat} />
+    return (
+      <BotChatMentionChip {...props} chat={chat}>
+        {children}
+      </BotChatMentionChip>
+    )
   }
   return 'data-orca-mention' in props ? (
-    <span {...props} className={MENTION_CHIP} />
+    <span {...props} className={MENTION_CHIP}>
+      {children}
+    </span>
   ) : (
-    <span {...props} />
+    <span {...props}>{children}</span>
   )
 }
 
@@ -194,7 +262,14 @@ export function createNativeChatMentionExtension(
         splitMentions(tree, names, everyone, String(file.value), slackMentions)
       }
     ],
-    sanitizeAttributes: { span: [MENTION_PROPERTY, BOT_CHAT_PROPERTY] },
+    sanitizeAttributes: {
+      span: [
+        MENTION_PROPERTY,
+        BOT_CHAT_PROPERTY,
+        LIVE_SESSION_PROPERTY,
+        LIVE_SESSION_LABEL_PROPERTY
+      ]
+    },
     components: { span: MentionSpan }
   }
 }

@@ -11,12 +11,15 @@ import {
   botMentionToken,
   splitBotMentions
 } from '../../../../../../shared/bots/bot-mention-context'
+import { botLiveSessionMentions } from '../../../../../../shared/bots/bot-live-session-mention'
 
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
 export const FILE_REFERENCE_NODE = 'nativeChatFileReference'
 /** A bot, or one of its chats, picked under `@`: a pill that reads as its `[Bot: <name>](bot:<id>)`
  *  or `(bot-chat:<id>/<chatId>)` token. */
 export const BOT_MENTION_NODE = 'nativeChatBotMention'
+/** @ 选中的存活对话引用：标签展示标题，文本保留完整引用 token。 */
+export const LIVE_SESSION_MENTION_NODE = 'nativeChatLiveSessionMention'
 
 export function promptLeafString(
   type: string | undefined,
@@ -63,6 +66,26 @@ function botMentionContent(text: string): JSONContent[] {
   )
 }
 
+// 先切存活引用：双方标题都转义方括号，不会互相吞并。
+function liveSessionMentionContent(text: string): JSONContent[] {
+  const parts: JSONContent[] = []
+  let start = 0
+  for (const mention of botLiveSessionMentions(text)) {
+    if (mention.start > start) {
+      parts.push(...botMentionContent(text.slice(start, mention.start)))
+    }
+    parts.push({
+      type: LIVE_SESSION_MENTION_NODE,
+      attrs: { token: text.slice(mention.start, mention.end), sessionId: mention.sessionId }
+    })
+    start = mention.end
+  }
+  if (start < text.length) {
+    parts.push(...botMentionContent(text.slice(start)))
+  }
+  return parts
+}
+
 /** Upgrade only paragraph text in an adopted draft; existing atoms and unknown blocks stay intact. */
 export function restorePromptBotMentions(document: JSONContent): JSONContent {
   if (document.type !== 'doc' || !Array.isArray(document.content)) {
@@ -78,8 +101,12 @@ export function restorePromptBotMentions(document: JSONContent): JSONContent {
       if (node?.type !== 'text' || typeof node.text !== 'string' || !node.text) {
         return [node]
       }
-      const parts = botMentionContent(node.text)
-      if (!parts.some((part) => part.type === BOT_MENTION_NODE)) {
+      const parts = liveSessionMentionContent(node.text)
+      if (
+        !parts.some(
+          (part) => part.type === BOT_MENTION_NODE || part.type === LIVE_SESSION_MENTION_NODE
+        )
+      ) {
         return [node]
       }
       upgraded = true
@@ -115,7 +142,7 @@ export function promptTextContent(text: string): JSONContent {
                   ? []
                   : index % 2 === 1
                     ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
-                    : botMentionContent(piece)
+                    : liveSessionMentionContent(piece)
               )
           : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
       )

@@ -1,32 +1,53 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useLiveSessionPreferences } from '@/lib/agent-session/live-session-preferences'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { BotLiveSessionRow } from '../../../../shared/bots/bot-live-session'
-import {
-  BOT_LIVE_SESSION_MENTION_PREFIX,
-  botLiveSessionMentionToken
-} from '../../../../shared/bots/bot-live-session-mention'
+import { BOT_LIVE_SESSION_MENTION_PREFIX } from '../../../../shared/bots/bot-live-session-mention'
+import { useNativeChatRecentMentions } from '../native-chat/native-chat-recent-mentions'
 import type { NativeChatRoomMention } from '../native-chat/composer/native-chat-composer-types'
-import { BotLiveSessionStatusIcon, botLiveSessionStatusKind } from './BotLiveSessionStatusIcon'
+import { buildBotLiveSessionMentions, liveSessionMentionToken } from './live-session-mention-model'
 
 type Loaded = { hostId: ExecutionHostId; sessions: readonly BotLiveSessionRow[] }
+
+export type BotLiveSessionMentionOptions = {
+  /** The chat's current workspace, for its own priority group. */
+  workspaceId?: string | null
+  /** The chat's current project when known before the session list arrives. */
+  projectId?: string | null
+  /** The chat's own real session id, excluded by id rather than by title. */
+  excludeSessionId?: string | null
+  /** Group rooms can exclude their member sessions by real session id. */
+  excludeSessionIds?: readonly string[]
+}
 
 const NO_SESSIONS: readonly BotLiveSessionRow[] = []
 
 /** `@` on the current host: live sessions are read only when the menu opens, never on draft edits,
  *  and picking one adds its reference without reading any session content. */
-export function useBotLiveSessionMentions(hostId: ExecutionHostId | null): {
+export function useBotLiveSessionMentions(
+  hostId: ExecutionHostId | null,
+  options?: BotLiveSessionMentionOptions
+): {
   mentions: NativeChatRoomMention[]
   opened: () => void
   token: (value: string) => string | undefined
 } {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const parsed = hostId === null ? null : parseRoutableExecutionHostId(hostId)
   const readableHostId = parsed?.kind === 'local' || parsed?.kind === 'runtime' ? parsed.id : null
+  const preferences = useLiveSessionPreferences(readableHostId)
+  const recentKeys = useNativeChatRecentMentions()
+  const workspaceId = options?.workspaceId?.trim() || null
+  const projectId = options?.projectId?.trim() || null
+  const excludeSessionId = options?.excludeSessionId?.trim() || null
+  const excludeSessionIds = options?.excludeSessionIds
+
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const request = useRef(0)
   const host = useRef<ExecutionHostId | null>(readableHostId)
@@ -63,36 +84,32 @@ export function useBotLiveSessionMentions(hostId: ExecutionHostId | null): {
   const sessions = loaded?.hostId === readableHostId ? loaded.sessions : NO_SESSIONS
   const mentions = useMemo<NativeChatRoomMention[]>(
     () =>
-      sessions.map((session) => {
-        const key = `${BOT_LIVE_SESSION_MENTION_PREFIX}${session.sessionId}`
-        const kind = botLiveSessionStatusKind(session.status)
-        const statusLabel =
-          kind === 'working'
-            ? t('components.liveSessionMention.statusWorking', 'Working')
-            : kind === 'waiting'
-              ? t('components.liveSessionMention.statusWaiting', 'Waiting')
-              : kind === 'blocked'
-                ? t('components.liveSessionMention.statusBlocked', 'Blocked')
-                : kind === 'done'
-                  ? t('components.liveSessionMention.statusDone', 'Done')
-                  : kind === 'idle'
-                    ? t('components.liveSessionMention.statusIdle', 'Idle')
-                    : session.status.trim() || t('components.liveSessionMention.statusIdle', 'Idle')
-        const title =
-          session.title.trim() || t('components.liveSessionMention.untitled', 'Untitled session')
-        const workspace = session.workspaceName.trim() || session.workspaceId
-        const project = session.projectName?.trim()
-        const place = project && project !== workspace ? `${workspace} · ${project}` : workspace
-        return {
-          name: title,
-          key,
-          recentKey: key,
-          icon: <BotLiveSessionStatusIcon status={session.status} />,
-          note: `${place} · ${statusLabel}`,
-          detail: [workspace, project, session.status.trim(), statusLabel].filter(Boolean).join(' ')
-        }
-      }),
-    [sessions, t]
+      readableHostId === null
+        ? []
+        : buildBotLiveSessionMentions({
+            hostId: readableHostId,
+            sessions,
+            preferences,
+            recentKeys,
+            currentWorkspaceId: workspaceId,
+            currentProjectId: projectId,
+            excludeSessionId,
+            excludeSessionIds,
+            translate: (key, fallback, values) => t(key, fallback, values),
+            intlLocale
+          }),
+    [
+      excludeSessionId,
+      intlLocale,
+      preferences,
+      projectId,
+      readableHostId,
+      recentKeys,
+      sessions,
+      t,
+      workspaceId,
+      excludeSessionIds
+    ]
   )
 
   const token = useCallback(
@@ -100,12 +117,9 @@ export function useBotLiveSessionMentions(hostId: ExecutionHostId | null): {
       if (!value.startsWith(BOT_LIVE_SESSION_MENTION_PREFIX)) {
         return undefined
       }
-      const session = sessions.find(
-        (entry) => `${BOT_LIVE_SESSION_MENTION_PREFIX}${entry.sessionId}` === value
-      )
-      return session ? botLiveSessionMentionToken(session) : undefined
+      return liveSessionMentionToken(mentions.find((mention) => mention.key === value))
     },
-    [sessions]
+    [mentions]
   )
 
   return { mentions, opened, token }

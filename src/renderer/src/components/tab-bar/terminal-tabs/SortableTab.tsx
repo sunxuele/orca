@@ -1,6 +1,6 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import React, { useCallback, useEffect } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
@@ -33,6 +33,9 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
+import { forkMarkedNameText } from '../../native-chat/fork/fork-marked-name-text'
+import { useLiveSessionPreferences } from '@/lib/agent-session/live-session-preferences'
+import { LiveSessionAliasDialog } from './LiveSessionAliasDialog'
 
 import {
   LazyNativeChatNamingErrorBlock,
@@ -77,11 +80,16 @@ export default function SortableTab({
   identityIcon,
   identityDetail,
   unread = false,
-  fork
+  fork,
+  liveSession
 }: SortableTabProps): React.JSX.Element {
   const t = useTranslate()
   const canClose = closable && !isPinned
   const naming = useNativeChatNamingFailure(namingFailure)
+  const livePreferences = useLiveSessionPreferences(liveSession?.hostId ?? null)
+  const liveAlias =
+    (liveSession ? livePreferences[liveSession.sessionId]?.alias : undefined)?.trim() || undefined
+  const [aliasEditing, setAliasEditing] = useState(false)
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
@@ -106,7 +114,9 @@ export default function SortableTab({
 
   // Why: with a provider icon shown, strip the agent's own leading glyph so the tab doesn't show two icons for one agent.
   const displayTitle =
-    tab.customTitle ?? (tabAgent ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
+    liveAlias ??
+    tab.customTitle ??
+    (tabAgent ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
 
   // Why: no transform/transition/opacity so tabs stay anchored during drag, only the insertion bar moves (see TabBar.tsx).
   const {
@@ -188,8 +198,13 @@ export default function SortableTab({
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
-  const tabTitle = tab.customTitle ?? tab.title
+  const tabTitle = liveAlias ?? tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
+  const closeTitle = fork
+    ? liveAlias
+      ? forkMarkedNameText(t, liveAlias)
+      : fork.markedTitle
+    : tabTitle
   const tabRoot = (
     <div
       ref={setNodeRef}
@@ -298,7 +313,7 @@ export default function SortableTab({
       )}
       {!isEditing && canClose && (
         <SortableTabCloseButton
-          tabTitle={fork?.markedTitle ?? tabTitle}
+          tabTitle={closeTitle}
           isActive={isActive}
           onClose={() => onClose(tab.id)}
         />
@@ -386,6 +401,8 @@ export default function SortableTab({
             onToggleViewMode={onToggleViewMode}
             canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
+            liveSession={liveSession}
+            onEditLiveSessionAlias={liveSession ? () => setAliasEditing(true) : undefined}
           />
         </React.Suspense>
       ) : null}
@@ -393,6 +410,14 @@ export default function SortableTab({
         <React.Suspense fallback={null}>
           <LazyNativeChatNamingFailedDialog naming={naming} chatName={displayTitle} />
         </React.Suspense>
+      ) : null}
+      {aliasEditing && liveSession ? (
+        <LiveSessionAliasDialog
+          hostId={liveSession.hostId}
+          sessionId={liveSession.sessionId}
+          currentAlias={liveAlias}
+          onClose={() => setAliasEditing(false)}
+        />
       ) : null}
     </ContextMenu>
   )

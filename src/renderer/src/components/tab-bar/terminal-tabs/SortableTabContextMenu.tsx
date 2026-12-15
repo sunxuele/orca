@@ -1,4 +1,16 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import {
+  Copy,
+  CopyX,
+  Pencil,
+  Pin,
+  PinOff,
+  SquareTerminal,
+  Star,
+  StarOff,
+  Timer,
+  X
+} from 'lucide-react'
+import { toast } from 'sonner'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -16,6 +28,14 @@ import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
+import type { LiveSessionTabInfo } from './sortable-tab-props'
+import {
+  liveSessionReferenceLabel,
+  setLiveSessionAlias,
+  setLiveSessionPinned,
+  useLiveSessionPreferences
+} from '@/lib/agent-session/live-session-preferences'
+import { botLiveSessionMentionToken } from '../../../../../shared/bots/bot-live-session-mention'
 
 type SortableTabContextMenuProps = {
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
@@ -51,6 +71,9 @@ type SortableTabContextMenuProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
+  /** Set for native chat tabs: alias/frequent/copy reference actions. */
+  liveSession?: LiveSessionTabInfo
+  onEditLiveSessionAlias?: () => void
 }
 
 export function SortableTabContextMenu({
@@ -77,10 +100,16 @@ export function SortableTabContextMenu({
   isChatView = false,
   onToggleViewMode,
   canSplitTerminal = true,
-  nativeChat
+  nativeChat,
+  liveSession,
+  onEditLiveSessionAlias
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((state) => state.keybindings)
+  const livePreferences = useLiveSessionPreferences(liveSession?.hostId ?? null)
+  const livePreference = liveSession ? livePreferences[liveSession.sessionId] : undefined
+  const liveAlias = livePreference?.alias?.trim() || undefined
+  const livePinned = livePreference?.pinned === true
   const canClose = closable && !isPinned
   const splitRightShortcut = formatShortcutLabel('terminal.splitRight', keybindings)
   const splitDownShortcut = formatShortcutLabel('terminal.splitDown', keybindings)
@@ -97,6 +126,33 @@ export function SortableTabContextMenu({
     worktreeId: tab.worktreeId,
     sessionId: nativeChat?.sessionId
   })
+
+  const copyLiveSessionReference = async (): Promise<void> => {
+    if (!liveSession) {
+      return
+    }
+    const title = liveSessionReferenceLabel(
+      liveSession.workspaceName,
+      liveAlias ?? liveSession.title,
+      liveSession.sessionId,
+      true
+    )
+    try {
+      await window.api.ui.writeClipboardText(
+        botLiveSessionMentionToken({ sessionId: liveSession.sessionId, title })
+      )
+      toast.success(
+        t('components.liveSessionIdentity.referenceCopied', 'Conversation reference copied')
+      )
+    } catch {
+      toast.error(
+        t(
+          'components.liveSessionIdentity.referenceCopyFailed',
+          'Could not copy conversation reference'
+        )
+      )
+    }
+  }
 
   return (
     <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
@@ -178,6 +234,46 @@ export function SortableTabContextMenu({
           {t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')}
           {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
         </ContextMenuItem>
+      ) : null}
+      {liveSession ? (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={onEditLiveSessionAlias}>
+            <Pencil className="size-3.5 shrink-0" />
+            {liveAlias
+              ? t('components.liveSessionIdentity.editAlias', 'Edit Reference Alias…')
+              : t('components.liveSessionIdentity.setAlias', 'Set Reference Alias…')}
+          </ContextMenuItem>
+          {liveAlias ? (
+            <ContextMenuItem
+              onSelect={() => setLiveSessionAlias(liveSession.hostId, liveSession.sessionId, '')}
+            >
+              <X className="size-3.5 shrink-0" />
+              {t('components.liveSessionIdentity.clearAlias', 'Clear Reference Alias')}
+            </ContextMenuItem>
+          ) : null}
+          <ContextMenuItem
+            onSelect={() =>
+              setLiveSessionPinned(liveSession.hostId, liveSession.sessionId, !livePinned)
+            }
+          >
+            {livePinned ? (
+              <StarOff className="size-3.5 shrink-0" />
+            ) : (
+              <Star className="size-3.5 shrink-0" />
+            )}
+            {livePinned
+              ? t(
+                  'components.liveSessionIdentity.unpinFromFrequent',
+                  'Unpin from Frequent Conversations'
+                )
+              : t('components.liveSessionIdentity.pinToFrequent', 'Pin to Frequent Conversations')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void copyLiveSessionReference()}>
+            <Copy className="size-3.5 shrink-0" />
+            {t('components.liveSessionIdentity.copyReference', 'Copy Conversation Reference')}
+          </ContextMenuItem>
+        </>
       ) : null}
       <TabColorPickerRow
         selectedColor={tab.color}

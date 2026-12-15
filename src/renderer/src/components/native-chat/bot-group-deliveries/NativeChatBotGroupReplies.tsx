@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { Users } from 'lucide-react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { BotGroupRemoteAsk, BotGroupTurn } from '../../../../../shared/bots/bot-group'
 import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
 import { botGroupSavedTurnNoReplyKind } from '../../../../../shared/bots/bot-group'
@@ -16,6 +17,8 @@ import {
   subscribeNativeChatBotGroupPosts,
   type NativeChatBotGroupPost
 } from './native-chat-bot-group-bridge'
+import { LiveSessionReferenceText } from '../live-session-reference-text'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 function useNativeChatBotGroupReplies({
   target,
@@ -75,7 +78,13 @@ function useNativeChatBotGroupReplies({
   return posts
 }
 
-function TurnReply({ turn }: { turn: BotGroupTurn }): React.JSX.Element {
+function TurnReply({
+  turn,
+  hostId
+}: {
+  turn: BotGroupTurn
+  hostId: ExecutionHostId
+}): React.JSX.Element {
   const t = useTranslate()
   if (turn.error !== undefined) {
     return (
@@ -93,7 +102,7 @@ function TurnReply({ turn }: { turn: BotGroupTurn }): React.JSX.Element {
     if (turn.reply?.trim()) {
       return (
         <p className="whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]">
-          {turn.reply}
+          <LiveSessionReferenceText text={turn.reply} hostId={hostId} />
         </p>
       )
     }
@@ -108,12 +117,18 @@ function TurnReply({ turn }: { turn: BotGroupTurn }): React.JSX.Element {
   return <p className="text-muted-foreground">{t('bots.groups.starting', 'Starting…')}</p>
 }
 
-function RemoteAskReply({ ask }: { ask: BotGroupRemoteAsk }): React.JSX.Element {
+function RemoteAskReply({
+  ask,
+  hostId
+}: {
+  ask: BotGroupRemoteAsk
+  hostId: ExecutionHostId
+}): React.JSX.Element {
   const t = useTranslate()
   if (ask.reply?.kind === 'answer') {
     return (
       <p className="whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]">
-        {ask.reply.text}
+        <LiveSessionReferenceText text={ask.reply.text} hostId={hostId} />
       </p>
     )
   }
@@ -140,6 +155,7 @@ export function NativeChatBotGroupReplies({
   isVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const hostId = getRuntimeTargetHostId(target)
   const posts = useNativeChatBotGroupReplies({ target, sessionId, isVisible })
   if (posts.length === 0) {
     return null
@@ -166,7 +182,7 @@ export function NativeChatBotGroupReplies({
               </header>
               {post.text ? (
                 <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]">
-                  {post.text}
+                  <LiveSessionReferenceText text={post.text} hostId={hostId} />
                 </p>
               ) : null}
               <ul className="mt-1.5 space-y-1.5">
@@ -193,7 +209,7 @@ export function NativeChatBotGroupReplies({
                       </span>
                     </div>
                     <div className="mt-0.5 pl-5.5">
-                      <TurnReply turn={turn} />
+                      <TurnReply turn={turn} hostId={hostId} />
                     </div>
                   </li>
                 ))}
@@ -214,7 +230,7 @@ export function NativeChatBotGroupReplies({
                       </span>
                     </div>
                     <div className="mt-0.5 pl-5.5">
-                      <RemoteAskReply ask={ask} />
+                      <RemoteAskReply ask={ask} hostId={hostId} />
                     </div>
                   </li>
                 ))}

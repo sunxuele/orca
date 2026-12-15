@@ -9,6 +9,8 @@ import { structuredChatDisplayName } from '../../../../../shared/agent-session/v
 import { resolveAgentRowPaneLiveTitle } from './agent-row-pane-live-title'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { useLiveSessionPreferences } from '@/lib/agent-session/live-session-preferences'
 import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from './dashboard-agent-row'
 import { useBotForChatTab } from '@/components/bots/bot-workspace'
@@ -62,6 +64,10 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
       : structuredChatTabById(s.unifiedTabsByWorktree, agent.tab.worktreeId, agent.tab.id)
   )
   const chatNaming = useStructuredChatTabNaming(structuredTab)
+  const liveSessionHostId = useAppStateValue((s) =>
+    structuredTab ? structuredAgentSessionOwnerForTab(s, structuredTab) : null
+  )
+  const livePreferences = useLiveSessionPreferences(liveSessionHostId)
   const homeBot = useBotForChatTab(
     structuredTab ? agent.tab.worktreeId : null,
     structuredTab?.executionHostId
@@ -97,6 +103,10 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   // Why: synthetic and same-tab child rows do not own the parent tab's name.
   if (cannotOwnTabName) {
     return { name: null, forked: false }
+  }
+  const liveAlias = structuredTab ? livePreferences[structuredTab.entityId]?.alias : undefined
+  if (liveAlias) {
+    return { name: liveAlias, forked: chatNaming.forkSourceId !== null }
   }
   const structuredName =
     structuredTab &&

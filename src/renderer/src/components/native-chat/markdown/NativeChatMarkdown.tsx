@@ -31,6 +31,8 @@ import {
   NativeChatMarkdownImageLinkContext,
   NativeChatMarkdownImage
 } from '../media/images/NativeChatMarkdownImage'
+import { NativeChatMarkdownImageOwnerContext } from '../media/images/native-chat-markdown-image-owner'
+import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import {
   CommentMarkdownCarouselImageContext,
@@ -50,6 +52,10 @@ import {
 import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
+import {
+  LiveSessionReferenceHostContext,
+  liveSessionHostIdForTarget
+} from '../live-session-reference-host'
 import './native-chat-markdown.css'
 
 /** Existing words stay opaque when a reply first starts growing. */
@@ -297,6 +303,11 @@ export function NativeChatMarkdown({
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
   const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
+  const visualOwner = useNativeChatVisualOwner()
+  const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
+  const liveSessionHostId = liveSessionHostIdForTarget(
+    visualOwner?.target ?? imageOwner?.runtimeContext?.target
+  )
   const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
   const mentionNames = withBoundBotMentions(useContext(NativeChatMentionNamesContext), content)
   const everyone = useContext(NativeChatMentionEveryoneContext)
@@ -338,40 +349,42 @@ export function NativeChatMarkdown({
     [rowKey, contentGrowing]
   )
   return (
-    <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
-      <CommentMarkdownCarouselImageContext.Provider
-        value={!renderImages ? false : renderNativeChatCarouselImage}
-      >
-        <CommentMarkdown
-          {...props}
-          variant={variant}
-          growing={contentGrowing}
-          // Only the document variant's links can peek; bare #123 links follow it.
-          githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
-          linkQualifiedGitHubReferences={
-            variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
-          }
-          onLinkClick={onLinkClick}
-          allowFileUriLinks={onLinkClick !== undefined}
-          content={
-            visualExtension && streaming
-              ? withoutPendingNativeChatVisualDirectiveTail(content)
-              : content
-          }
-          math
-          extension={extension}
-          fileLinkExists={fileLinkExists}
-          fileLinkWindowsHost={fileLinkWindowsHost}
-          fadeFrom={fadeFrom}
-          renderMermaid={!streaming}
-          keepMermaidSourceWhilePending
-          unknownHtmlAsText
-          singleTildeStrikethrough={false}
-          data-word-fade={wordFadeArmed ? '' : undefined}
-          data-block-fade={wordFadeArmed && streaming ? '' : undefined}
-          className={cn('native-chat-markdown', className)}
-        />
-      </CommentMarkdownCarouselImageContext.Provider>
-    </NativeChatMarkdownCodeBlockContext.Provider>
+    <LiveSessionReferenceHostContext.Provider value={liveSessionHostId}>
+      <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
+        <CommentMarkdownCarouselImageContext.Provider
+          value={!renderImages ? false : renderNativeChatCarouselImage}
+        >
+          <CommentMarkdown
+            {...props}
+            variant={variant}
+            growing={contentGrowing}
+            // Only the document variant's links can peek; bare #123 links follow it.
+            githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
+            linkQualifiedGitHubReferences={
+              variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
+            }
+            onLinkClick={onLinkClick}
+            allowFileUriLinks={onLinkClick !== undefined}
+            content={
+              visualExtension && streaming
+                ? withoutPendingNativeChatVisualDirectiveTail(content)
+                : content
+            }
+            math
+            extension={extension}
+            fileLinkExists={fileLinkExists}
+            fileLinkWindowsHost={fileLinkWindowsHost}
+            fadeFrom={fadeFrom}
+            renderMermaid={!streaming}
+            keepMermaidSourceWhilePending
+            unknownHtmlAsText
+            singleTildeStrikethrough={false}
+            data-word-fade={wordFadeArmed ? '' : undefined}
+            data-block-fade={wordFadeArmed && streaming ? '' : undefined}
+            className={cn('native-chat-markdown', className)}
+          />
+        </CommentMarkdownCarouselImageContext.Provider>
+      </NativeChatMarkdownCodeBlockContext.Provider>
+    </LiveSessionReferenceHostContext.Provider>
   )
 }
