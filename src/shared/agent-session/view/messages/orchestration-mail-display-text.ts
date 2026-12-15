@@ -9,7 +9,7 @@ function historicalMailText(text: string, mail: OrchestrationMailMessage): strin
   const header = text.slice(0, headerEnd)
   if (
     !header.startsWith(prefix) ||
-    !/^(?: \[(?:URGENT|HIGH)\])? \((?:status|dispatch|worker_done|merge_ready|escalation|handoff|decision_gate|question|heartbeat)\) ────$/.test(
+    !/^(?: \[(?:URGENT|HIGH)\])? \((?:status|dispatch|worker_done|merge_ready|escalation|handoff|decision_gate|question|heartbeat)\) \u2500{4}$/.test(
       header.slice(prefix.length)
     ) ||
     !text.startsWith('Subject: ', headerEnd + 1) ||
