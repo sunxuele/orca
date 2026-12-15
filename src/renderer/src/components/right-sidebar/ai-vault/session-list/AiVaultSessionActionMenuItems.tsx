@@ -6,7 +6,8 @@ import {
   MessageSquarePlus,
   PanelTopOpen,
   Play,
-  Trash2
+  Trash2,
+  Users
 } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
@@ -43,7 +44,7 @@ export function SessionActionMenuItems({
   resumeLabel: string
   resumeHidden?: boolean
   onResume: () => void
-  onContinueInNewSession?: () => void
+  onContinueInNewSession?: (handoffTarget?: 'agent' | 'team') => void
   onResumeInNewChat?: () => void
   // Offered only on rows native chat owns, where it forks: see ai-vault-session-cli-fork.
   onResumeInNewCli?: () => void
@@ -127,9 +128,13 @@ export function SessionActionMenuItems({
       {onContinueInNewSession ? (
         <>
           {hasItemsAboveHandOff ? <Separator /> : null}
-          <Item onSelect={onContinueInNewSession}>
+          <Item onSelect={() => onContinueInNewSession()}>
             <MessageSquarePlus className="size-3.5" />
             {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
+          </Item>
+          <Item onSelect={() => onContinueInNewSession('team')}>
+            <Users className="size-3.5" />
+            {t('components.agentSessionContinuation.handOffToTeam', 'Hand off to team')}
           </Item>
         </>
       ) : null}

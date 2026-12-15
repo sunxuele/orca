@@ -4,6 +4,11 @@ import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
 import { ProjectAgentTeamWaiting } from '../ProjectAgentTeamWaiting'
+import { NativeChatBotGroupReplies } from '../bot-group-deliveries/NativeChatBotGroupReplies'
+import {
+  nativeChatBotGroupSourceKey,
+  recordNativeChatBotGroupPost
+} from '../bot-group-deliveries/native-chat-bot-group-bridge'
 import { workerDockFixturePane } from '../tools/tasks/dock/worker-dock-pane-fixture'
 import {
   FindBar,
@@ -30,6 +35,8 @@ type Scene = {
   bare?: boolean
   /** A coordinator chat waiting on its running team, above the thread goal. */
   teamWaiting?: boolean
+  /** Simulated replies to a bot group post sent from this chat. */
+  groupReplies?: boolean
   usage: UsageLimitFixtureState
   /** False: the chat continued, so no stop is current. */
   stopped?: boolean
@@ -141,6 +148,52 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+const FIXTURE_GROUP_TARGET = { kind: 'local' as const }
+const FIXTURE_GROUP_SESSION = 'fixture-bot-group-source'
+
+function seedGroupReplies(): void {
+  recordNativeChatBotGroupPost({
+    sourceKey: nativeChatBotGroupSourceKey(FIXTURE_GROUP_TARGET, FIXTURE_GROUP_SESSION),
+    groupId: 'fixture-review-team',
+    groupName: 'Review team',
+    hostId: 'local',
+    messageId: 'fixture-group-post',
+    sequence: 1,
+    text: 'Check the @Alpha and @Beta replies at 320px before merging.',
+    createdAt: 100,
+    turns: [
+      {
+        operationId: 'fixture-turn-alpha',
+        botId: 'fixture-bot-alpha',
+        botName: 'Alpha',
+        avatar: null,
+        agent: 'claude',
+        sessionId: 'fixture-session-alpha',
+        reply: 'Checked the narrow dock: the reply wraps cleanly and leaves the composer visible.'
+      },
+      {
+        operationId: 'fixture-turn-beta',
+        botId: 'fixture-bot-beta',
+        botName: 'Beta',
+        avatar: null,
+        agent: 'claude',
+        sessionId: 'fixture-session-beta',
+        reply: 'Both replies stay above the usage card and the message box.'
+      }
+    ]
+  })
+}
+
+function FixtureGroupReplies() {
+  return (
+    <NativeChatBotGroupReplies
+      target={FIXTURE_GROUP_TARGET}
+      sessionId={FIXTURE_GROUP_SESSION}
+      isVisible={false}
+    />
+  )
+}
+
 function scene(
   width: number,
   {
@@ -148,6 +201,7 @@ function scene(
     question = false,
     bare = false,
     teamWaiting = false,
+    groupReplies = false,
     usage,
     stopped = true,
     prompt,
@@ -156,6 +210,7 @@ function scene(
 ) {
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
+    setup: groupReplies ? seedGroupReplies : undefined,
     render: () => (
       <div style={{ width }}>
         <UsageLimitFixtureProviders state={usage} active={stopped}>
@@ -170,6 +225,7 @@ function scene(
                 question || prompt ? 'both' : bare ? undefined : 'queue',
                 {
                   waiting: teamWaiting ? <ProjectAgentTeamWaiting members={['dsh']} /> : undefined,
+                  groupReplies: groupReplies ? <FixtureGroupReplies /> : undefined,
                   goal: bare ? undefined : goal,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
                   queued: 2,
@@ -237,3 +293,7 @@ export const teamWaiting320 = scene(320, { usage: limitHit, teamWaiting: true })
 export const teamWaiting390 = scene(390, { usage: limitHit, teamWaiting: true })
 export const teamWaiting720 = scene(720, { usage: limitHit, teamWaiting: true })
 export const zhTeamWaiting390 = scene(390, { usage: limitHit, teamWaiting: true, zh: true })
+export const groupReplies320 = scene(320, { usage: limitHit, groupReplies: true })
+export const groupReplies390 = scene(390, { usage: limitHit, groupReplies: true })
+export const groupReplies720 = scene(720, { usage: limitHit, groupReplies: true })
+export const zhGroupReplies390 = scene(390, { usage: limitHit, groupReplies: true, zh: true })

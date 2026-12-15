@@ -91,7 +91,7 @@ export function VaultSessionRow({
   showJumpToWorktree: boolean
   onJumpToWorktree?: () => void
   onResume: () => void
-  onContinueInNewSession?: () => void
+  onContinueInNewSession?: (handoffTarget?: 'agent' | 'team') => void
   onResumeInNewChat?: () => void
   onResumeInNewCli?: () => void
   resumeLabel: string

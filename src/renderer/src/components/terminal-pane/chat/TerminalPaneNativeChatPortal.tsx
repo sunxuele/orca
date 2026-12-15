@@ -54,8 +54,10 @@ export function TerminalPaneNativeChatPortal({
     canContinueAgentSessionInNewSession: canContinueAgentSessionInNewSession(
       resolveAgentForLeaf(chatPane.leafId)
     ),
-    onContinueAgentSessionInNewSession: () =>
-      contextMenu.runForPane(chatPane.id, contextMenu.onContinueAgentSessionInNewSession),
+    onContinueAgentSessionInNewSession: (handoffTarget?: 'agent' | 'team') =>
+      contextMenu.runForPane(chatPane.id, () =>
+        contextMenu.onContinueAgentSessionInNewSession(handoffTarget)
+      ),
     onCopyAgentSessionContext: () =>
       void contextMenu.runForPane(chatPane.id, contextMenu.onCopyAgentSessionContext),
     onSetTitle: () => contextMenu.runForPane(chatPane.id, contextMenu.onSetTitle),

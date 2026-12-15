@@ -72,6 +72,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.linear.state',
   'bots.linear.unlink',
   'bots.list',
+  'bots.liveSessions.list',
   'bots.lookAround.lookNow',
   'bots.lookAround.set',
   'bots.memory.edit',

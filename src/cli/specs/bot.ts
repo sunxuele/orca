@@ -243,6 +243,18 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'live-sessions', 'read'],
+    summary:
+      'Read the latest state and visible records of a live session your owner explicitly referenced to this bot',
+    usage: 'orca bot live-sessions read <session> [--before <cursor>] [--limit <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session', 'before', 'limit'],
+    positionalArgs: ['session'],
+    notes: [
+      "Run it from a bot's chat. Only sessions the owner referenced in a message to that bot session can be read; other ids, other bots, other hosts and closed sessions are refused.",
+      'Read-only, and reads the latest state on every call. Use --before with the cursor printed for older records; --limit bounds one page.'
+    ]
+  },
+  {
     path: ['bot', 'work', 'list'],
     hidden: true,
     summary: 'List the work a bot started: each worker, its state, PR link, age and source',

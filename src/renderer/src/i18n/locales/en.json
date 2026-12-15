@@ -22839,6 +22839,7 @@
         "agents": "Agents",
         "recent": "Recent",
         "bots": "Bots",
+        "liveSessions": "Live sessions",
         "files": "Files",
         "skillPillLabel": "Skill: {{name}}",
         "filePillLabel": "File: {{name}}",
@@ -25018,6 +25019,13 @@
     "agentSessionContinuation": {
       "preparingContext": "Preparing saved chat context…",
       "handOffToAnotherAgent": "Hand off to agent",
+      "handOffToTeam": "Hand off to team",
+      "handOffSession": "Hand off session",
+      "handOffTarget": "Hand off to",
+      "team": "Team",
+      "teamDefault": "Workspace default",
+      "teamDefaultSummary": "Workspace default / {{agent}}",
+      "noTeamAvailable": "No agent team is available for this workspace. Choose a team template or hand off to an agent.",
       "untitledSession": "Current session",
       "agent": "Agent",
       "selectAgent": "Select an Agent",
@@ -25042,6 +25050,14 @@
       "modeFullTranscript": "Full transcript",
       "modeFullCost": "Slower, and uses more of your plan or API credits.",
       "startSessionSentence": "Start session"
+    },
+    "liveSessionMention": {
+      "untitled": "Untitled session",
+      "statusWorking": "Working",
+      "statusWaiting": "Waiting",
+      "statusBlocked": "Blocked",
+      "statusIdle": "Idle",
+      "statusDone": "Done"
     },
     "status": {
       "bar": {
@@ -31130,6 +31146,16 @@
       "starting": "Starting…",
       "notStarted": "Not started",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads."
+    },
+    "groupMention": {
+      "category": "Bot groups",
+      "default": "Group default",
+      "everyone": "Everyone",
+      "insertSelected": "Mention selected ({{count}})",
+      "back": "Back to groups",
+      "noMatches": "No members match \"{{query}}\"",
+      "noMembers": "No members in this group",
+      "selectedCount": "{{count}} selected"
     },
     "google": {
       "turnOn": {

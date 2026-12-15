@@ -261,8 +261,8 @@ export default function TerminalPaneHeaderOverlay({
                         variant="pane-title"
                         size="icon-xs"
                         aria-label={t(
-                          'components.agentSessionContinuation.handOffToAnotherAgent',
-                          'Hand off to agent'
+                          'components.agentSessionContinuation.handOffSession',
+                          'Hand off session'
                         )}
                         onClick={(event) => {
                           event.stopPropagation()
@@ -273,10 +273,7 @@ export default function TerminalPaneHeaderOverlay({
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom" sideOffset={4}>
-                      {t(
-                        'components.agentSessionContinuation.handOffToAnotherAgent',
-                        'Hand off to agent'
-                      )}
+                      {t('components.agentSessionContinuation.handOffSession', 'Hand off session')}
                     </TooltipContent>
                   </Tooltip>
                 ) : null}

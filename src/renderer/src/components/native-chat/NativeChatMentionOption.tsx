@@ -11,6 +11,7 @@ import {
   nativeChatMentionValue,
   type NativeChatRoomMention
 } from './composer/native-chat-composer-types'
+import { isNativeChatLiveSessionMention } from './composer/pickers/native-chat-mention-groups'
 
 function Highlighted({
   text,
@@ -200,14 +201,28 @@ export function groupNativeChatMentionValues(
   mentions: readonly NativeChatRoomMention[] | undefined,
   agents: readonly NativeChatRoomMention[] | undefined
 ) {
-  const botValues = new Set(mentions?.map(nativeChatMentionValue))
+  const mentionByValue = new Map(
+    (mentions ?? []).map((mention) => [nativeChatMentionValue(mention), mention])
+  )
   const agentValues = new Set(agents?.map(nativeChatMentionValue))
   const leading = (from: number, matches: (value: string) => boolean) => {
     const end = files.findIndex((value, index) => index >= from && !matches(value))
     return (end === -1 ? files.length : end) - from
   }
-  const bots = leading(0, (value) => botValues.has(value))
-  const agentCount = leading(bots, (value) => agentValues.has(value))
-  const listed = bots + agentCount
-  return { bots, agentCount, listed }
+  const categoryOf = (value: string): 'bot' | 'group' | 'live' | null => {
+    const mention = mentionByValue.get(value)
+    if (!mention) {
+      return null
+    }
+    if (mention.group) {
+      return 'group'
+    }
+    return isNativeChatLiveSessionMention(value) ? 'live' : 'bot'
+  }
+  const bots = leading(0, (value) => categoryOf(value) === 'bot')
+  const groups = leading(bots, (value) => categoryOf(value) === 'group')
+  const sessions = leading(bots + groups, (value) => categoryOf(value) === 'live')
+  const agentCount = leading(bots + groups + sessions, (value) => agentValues.has(value))
+  const listed = bots + groups + sessions + agentCount
+  return { bots, groups, sessions, agentCount, listed }
 }

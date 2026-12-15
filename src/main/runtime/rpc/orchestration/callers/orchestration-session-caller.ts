@@ -70,6 +70,7 @@ const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...BOT_ITEM_READ_METHOD_NAMES,
+  'bots.liveSessions.read',
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 

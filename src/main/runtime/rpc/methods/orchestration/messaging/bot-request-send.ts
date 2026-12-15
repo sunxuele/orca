@@ -44,6 +44,11 @@ import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-deleg
 import { statusNoteInstead } from './bot-status-note'
 import { groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
+import {
+  blockedBotRequestReceipt,
+  deliveryLiveSelection,
+  grantDeliveryLiveSessions
+} from './bot-request-send-support'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
@@ -151,6 +156,12 @@ async function admitBotRequestMail(
   if (groupScope) {
     check(landsInOtherChat)
   }
+  const liveSelection = await deliveryLiveSelection(
+    runtime,
+    acting,
+    args,
+    groupScope !== null || receiving.newChat === true
+  )
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
@@ -192,24 +203,11 @@ async function admitBotRequestMail(
     toBotId: target.id,
     purpose
   }
-  const blockedReceipt = (
-    blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
-  ): { sent: false; receipt: unknown } => {
-    const earlier = db.getMessageById(blocked.messageId)
-    return {
-      sent: false,
-      receipt: {
-        ...(earlier ? { message: exposeMessage(earlier) } : {}),
-        duplicate: true,
-        next: `${target.name} already has this request, so no second message was sent.`
-      }
-    }
-  }
   const messageId = args.messageId ?? generateId('msg')
   // Checked before a conversation is made for it; the store checks again as it stores.
   const blocked = db.botRequestBlocked(key)
   if (blocked) {
-    return blockedReceipt(blocked).receipt
+    return blockedBotRequestReceipt(db, target.name, blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
   const passedId =
@@ -229,6 +227,7 @@ async function admitBotRequestMail(
   }
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
+  let receivingLiveChat: string | undefined
   const admit = (address: string, reserved = false, held?: HeldChat | null) => {
     const recipient =
       address.startsWith('run:') && receiving.via === 'address'
@@ -264,7 +263,10 @@ async function admitBotRequestMail(
       ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
       : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
     if (admission.kind !== 'sent') {
-      return blockedReceipt(admission)
+      return blockedBotRequestReceipt(db, target.name, admission)
+    }
+    if (receivingLiveChat && liveSelection) {
+      grantDeliveryLiveSessions(runtime, liveSelection, target.id, receivingLiveChat)
     }
     const { message } = admission
     runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
@@ -286,7 +288,7 @@ async function admitBotRequestMail(
     // Held before the chat is made, so a competing send makes none.
     const reservation = db.reserveBotRequest({ ...request, messageId })
     if (reservation.kind !== 'reserved') {
-      return Promise.resolve(blockedReceipt(reservation).receipt)
+      return Promise.resolve(blockedBotRequestReceipt(db, target.name, reservation).receipt)
     }
     return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
       admit: (address) => admit(address, true),
@@ -309,12 +311,14 @@ async function admitBotRequestMail(
       receiving.chat !== null &&
       botChatMailReachNow(runtime, target, receiving.chat).kind === 'closed'
     if (!closedToHome) {
+      receivingLiveChat = receiving.chat ?? undefined
       return admit(args.to, false, held).receipt
     }
   }
   // Held through the store, so a new Chat can't retire it before mailing; a teammate's goes to their Home.
   return runtimeBotChats(runtime).withChat(target.id, teammate ?? 'owner', async (sessionId) => {
     const held = await failureHeldChat(runtime, sessionId, true)
+    receivingLiveChat = sessionId
     return admit(sessionAddress(sessionId), false, held).receipt
   })
 }

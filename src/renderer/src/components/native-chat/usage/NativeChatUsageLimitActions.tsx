@@ -42,6 +42,8 @@ import {
   type UsageLimitActions
 } from './native-chat-usage-limit-actions-context'
 
+type HandoffTarget = 'agent' | 'team'
+
 export { UsageLimitActionsContext, useNativeChatUsageLimitActions, type UsageLimitActions }
 
 export function NativeChatUsageLimitActionsProvider({
@@ -107,6 +109,7 @@ export function NativeChatUsageLimitActionsProvider({
     pane.isVisible
   ])
   const intent = useRef<{ key: string; pending: boolean } | null>(null)
+  const handoffTargetRef = useRef<HandoffTarget | undefined>(undefined)
   const [preparing, setPreparing] = useState<string | null>(null)
   useLayoutEffect(() => {
     const current = { key: intentKey, pending: false }
@@ -217,6 +220,7 @@ export function NativeChatUsageLimitActionsProvider({
     if (!current || current.pending) {
       return
     }
+    const handoffTarget = handoffTargetRef.current
     current.pending = true
     setPreparing(current.key)
     const onStarted = view.onUsageLimitHandOffStarted
@@ -260,7 +264,8 @@ export function NativeChatUsageLimitActionsProvider({
           initialCwd: directory.worktreePath,
           groupId: pane.groupId,
           launchSource: 'native_chat',
-          avoidSourceAgent: true
+          avoidSourceAgent: true,
+          ...(handoffTarget ? { handoffTarget } : {})
         }
       })
     } else {
@@ -288,7 +293,8 @@ export function NativeChatUsageLimitActionsProvider({
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))
         ? {
-            handOff: () => {
+            handOff: (handoffTarget) => {
+              handoffTargetRef.current = handoffTarget
               void openHandOff()
             }
           }

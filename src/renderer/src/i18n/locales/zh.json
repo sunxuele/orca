@@ -20641,6 +20641,7 @@
         "agents": "智能体",
         "recent": "最近",
         "bots": "Bots",
+        "liveSessions": "存活对话",
         "files": "文件",
         "skillPillLabel": "技能：{{name}}",
         "filePillLabel": "文件：{{name}}",
@@ -22759,6 +22760,13 @@
     "agentSessionContinuation": {
       "preparingContext": "正在准备已保存的聊天上下文…",
       "handOffToAnotherAgent": "交接给智能体",
+      "handOffToTeam": "交接给团队",
+      "handOffSession": "交接会话",
+      "handOffTarget": "交接给",
+      "team": "团队",
+      "teamDefault": "工作区默认",
+      "teamDefaultSummary": "工作区默认 / {{agent}}",
+      "noTeamAvailable": "此工作区没有可用的团队。请选择团队模板，或改为交接给智能体。",
       "untitledSession": "当前会话",
       "agent": "代理",
       "selectAgent": "选择代理",
@@ -22783,6 +22791,14 @@
       "modeFullTranscript": "完整记录",
       "modeFullCost": "速度较慢，并会消耗更多套餐额度或 API 额度",
       "startSessionSentence": "开始会话"
+    },
+    "liveSessionMention": {
+      "untitled": "未命名会话",
+      "statusWorking": "工作中",
+      "statusWaiting": "等待中",
+      "statusBlocked": "已阻塞",
+      "statusIdle": "空闲",
+      "statusDone": "已完成"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -30255,6 +30271,16 @@
       "notStarted": "尚未启动",
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
       "pickLocalBot": "请选择此电脑上的 bot"
+    },
+    "groupMention": {
+      "category": "Bot 群",
+      "default": "群默认",
+      "everyone": "所有人",
+      "insertSelected": "提及所选（{{count}}）",
+      "back": "返回 Bot 群",
+      "noMatches": "没有匹配“{{query}}”的成员",
+      "noMembers": "此群暂无成员",
+      "selectedCount": "已选 {{count}} 个"
     },
     "settingsView": {
       "pathCopied": "路径已复制",

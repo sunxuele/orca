@@ -34,7 +34,7 @@ import {
 } from '@/lib/keyboard/useShortcutLabel'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 import { useTranslate } from '@/i18n/use-translate'
-import { AgentSessionContinuationMenuItem } from '../../agent-session-continuation/AgentSessionContinuationMenuItem'
+import { AgentSessionContinuationMenuItems } from '../../agent-session-continuation/AgentSessionContinuationMenuItem'
 import { AgentSessionContextCopyMenuItem } from '../clipboard/AgentSessionContextCopyMenuItem'
 import { ClearPaneTitleMenuItem } from '../titles/ClearPaneTitleMenuItem'
 import type { TerminalQuickCommandMenuHost } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
@@ -66,7 +66,7 @@ type TerminalContextMenuProps = {
   onClearScreen: () => void
   onResetTerminal: () => void
   canContinueAgentSessionInNewSession: boolean
-  onContinueAgentSessionInNewSession: () => void
+  onContinueAgentSessionInNewSession: (handoffTarget?: 'agent' | 'team') => void
   onForkAgentSession: () => void
   /** True when this pane may switch between the terminal and native chat views.
    *  Structured sessions are excluded — they have no terminal underneath. */
@@ -254,7 +254,7 @@ function TerminalContextMenuItems({
         onAdd={onAddQuickCommand}
       />
       {canContinueAgentSessionInNewSession ? (
-        <AgentSessionContinuationMenuItem onSelect={onContinueAgentSessionInNewSession} />
+        <AgentSessionContinuationMenuItems onSelect={onContinueAgentSessionInNewSession} />
       ) : null}
       <DropdownMenuItem onSelect={onForkAgentSession}>
         <GitFork />

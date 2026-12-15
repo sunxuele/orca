@@ -23,6 +23,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAppStore } from '@/store'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { sendNativeChatBotGroupMessage } from '../../bot-group-deliveries/native-chat-bot-group-bridge'
 
 function nativeChatSessionAttachmentNotReadyNotice(
   agent: AgentType,
@@ -194,6 +195,23 @@ export function useNativeChatStructuredComposerTransport(args: {
           )
         )
       },
+      sendBotGroup: async (text, attachments) => {
+        const result = await sendNativeChatBotGroupMessage({
+          target: props.target,
+          sessionId: props.sessionId,
+          text,
+          images: attachments.map(({ path }) => path)
+        })
+        if (result === null) {
+          return {
+            accepted: false,
+            error: t('components.native-chat.messageNotSent', 'Message not sent')
+          }
+        }
+        return result.accepted
+          ? { accepted: true, error: null }
+          : { accepted: false, error: result.error }
+      },
       dispatchCommand: (text: string, onSent?: () => void) =>
         dispatchStructuredAgentSessionComposerCommand(
           text,
@@ -279,6 +297,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     setOptionPickerRequest,
     showsPromptSuggestions,
     starting,
+    t,
     transportEnabled
   ])
 }

@@ -29,6 +29,7 @@ export type AgentSessionContinuationRequest = {
   initialCwd?: string | null
   launchSource: LaunchSource
   avoidSourceAgent?: boolean
+  handoffTarget?: 'agent' | 'team'
 }
 
 const CONTINUE_OPENING = 'Continue work from the prior Orca session using the context below.'

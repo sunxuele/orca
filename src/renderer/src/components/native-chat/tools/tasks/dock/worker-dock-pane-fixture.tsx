@@ -236,6 +236,8 @@ export function workerDockFixturePane(
     goal?: React.ReactNode
     /** A plan strip above the goal, as a coordinator chat waiting on its team shows it. */
     waiting?: React.ReactNode
+    /** Bot group replies returned to this chat, between the queue and the composer. */
+    groupReplies?: React.ReactNode
     find?: FixtureOverlay
     queued?: number
     promptReplacesComposer?: boolean
@@ -284,6 +286,7 @@ export function workerDockFixturePane(
         {sections === 'queue' || sections === 'both' ? (
           <NativeChatQueuedMessageList controller={queue(more.queued ?? 1)} chatWorktreeId={null} />
         ) : null}
+        {more.groupReplies}
         {prompt && more.promptReplacesComposer ? null : more.composer ? (
           more.composer
         ) : (

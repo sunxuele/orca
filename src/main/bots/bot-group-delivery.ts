@@ -1,4 +1,5 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+
 import type { z } from 'zod'
 import {
   isBotGroupMemberSession,
@@ -29,6 +30,8 @@ import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
+import { grantBotGroupLiveSessionForTurn } from './bot-live-session-authority'
+import { recordBotGroupTurnError } from './bot-group-turn-error'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -169,7 +172,7 @@ export function assertGroupQueuedMessageAllowed(
   try {
     assertTurnActive(groups, message, turn)
   } catch (error) {
-    recordTurnError(groups, message.id, operationId, error)
+    recordBotGroupTurnError(groups, message.id, operationId, error)
     groups.changed(message.groupId)
     throw error
   }
@@ -198,29 +201,6 @@ function assertTurnActive(
   }
 }
 
-function recordTurnError(
-  groups: BotGroupRuntime,
-  messageId: string,
-  operationId: string,
-  error: unknown
-): void {
-  const current = groups.store.message(messageId)
-  if (current) {
-    groups.store.update({
-      ...current,
-      turns: current.turns.map((item) =>
-        item.operationId === operationId
-          ? {
-              ...item,
-              error: error instanceof Error ? error.message : String(error),
-              ...(error instanceof BotFailureError ? { failure: error.data.botFailure } : {})
-            }
-          : item
-      )
-    })
-  }
-}
-
 /** Resolves to the sent body's fingerprint once the member's session took the turn. `run`: the
  *  automation run this post is, sent as that run like a run in any other chat. */
 export async function deliverTurn(
@@ -234,6 +214,7 @@ export async function deliverTurn(
     return undefined
   }
   groups.deliveries.add(turn.operationId)
+  let liveGrant: { revoke: () => void } | null = null
   try {
     const host = await requireStructuredHost(groups.runtime)
     if (await (await host.journalReads(turn.sessionId)).operationSent(turn.operationId)) {
@@ -253,6 +234,11 @@ export async function deliverTurn(
       context,
       run
     })
+    liveGrant = grantBotGroupLiveSessionForTurn({
+      message,
+      original,
+      member: { sessionId: turn.sessionId, botId: turn.botId }
+    })
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
       host,
@@ -270,11 +256,14 @@ export async function deliverTurn(
       }
     })
     if (outcome.kind === 'refused') {
+      liveGrant?.revoke()
+      liveGrant = null
       throw new Error(outcome.refusal.message)
     }
     return agentSessionSendBodyFingerprint(turn.sessionId, body)
   } catch (error) {
-    recordTurnError(groups, message.id, turn.operationId, error)
+    liveGrant?.revoke()
+    recordBotGroupTurnError(groups, message.id, turn.operationId, error)
     return undefined
   } finally {
     groups.store.delivered([turn.operationId])

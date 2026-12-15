@@ -220,7 +220,7 @@ export function useAiVaultSessionLaunchActions({
   )
 
   const handleContinueInNewSession = useCallback(
-    (session: AiVaultSession, targetWorktreeId: string): void => {
+    (session: AiVaultSession, targetWorktreeId: string, handoffTarget?: 'agent' | 'team'): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
         sessionExecutionHostId: session.executionHostId,
@@ -249,7 +249,8 @@ export function useAiVaultSessionLaunchActions({
       const attempt = {}
       continuationAttempt.current = attempt
       if (!isAiVaultDatabaseSession(session)) {
-        setContinuation({ request: prepareAiVaultSessionContinuation(target) })
+        const request = prepareAiVaultSessionContinuation(target)
+        setContinuation({ request: handoffTarget ? { ...request, handoffTarget } : request })
         return
       }
       setContinuation({ request: null })
@@ -258,7 +259,7 @@ export function useAiVaultSessionLaunchActions({
           return
         }
         if (request) {
-          setContinuation({ request })
+          setContinuation({ request: handoffTarget ? { ...request, handoffTarget } : request })
           return
         }
         setContinuation(null)

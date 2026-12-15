@@ -2,6 +2,8 @@ import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { agentTeamLaunchArgs } from '@/lib/agent-session/launch/agent-team-launch-args'
+import { resolveAgentTeamLaunch, type AgentTeamSelection } from '@/lib/project-agent-team'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
@@ -33,6 +35,7 @@ type LaunchAgentSessionContinuationArgs = {
   groupId?: string | null
   initialCwd?: string | null
   launchChoice?: AgentLaunchChoice
+  teamSelection?: AgentTeamSelection
   launchSource: LaunchSource
   signal?: AbortSignal
   sessionOptions?: Readonly<Record<string, string>>
@@ -113,25 +116,58 @@ export async function launchAgentSessionContinuation({
   groupId,
   initialCwd,
   launchChoice,
+  teamSelection,
   launchSource,
   signal,
   sessionOptions,
   chatSessionOptions,
   agentArgs
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
-  const label = getAgentLabel(agent)
+  let teamLaunch: ReturnType<typeof agentTeamLaunchArgs> | null = null
+  let launchAgent = agent
+  let launchPrompt = prompt
+  let launchSessionOptions = sessionOptions
+  let launchChatSessionOptions = chatSessionOptions
+  if (teamSelection) {
+    const state = useAppStore.getState()
+    const resolved = resolveAgentTeamLaunch(state, worktreeId, teamSelection)
+    if (!resolved) {
+      return false
+    }
+    const hostId = getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined
+    teamLaunch = agentTeamLaunchArgs({
+      team: resolved.team,
+      worktreeId,
+      ...(hostId ? { executionHostId: hostId } : {}),
+      prompt
+    })
+    launchAgent = resolved.team.coordinator.agent
+    launchPrompt = teamLaunch.prompt
+    launchSessionOptions =
+      teamLaunch.sessionOptions !== undefined
+        ? { ...sessionOptions, ...teamLaunch.sessionOptions }
+        : sessionOptions
+    launchChatSessionOptions =
+      teamLaunch.chatSessionOptions !== undefined
+        ? { ...chatSessionOptions, ...teamLaunch.chatSessionOptions }
+        : chatSessionOptions
+  }
+  const label = getAgentLabel(launchAgent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
   let deliveryUnconfirmed = false
   const delivery = {
-    agent,
+    agent: launchAgent,
     worktreeId,
-    ...(sessionOptions ? { sessionOptions: { ...sessionOptions } } : {}),
-    ...(chatSessionOptions !== undefined ? { chatSessionOptions: { ...chatSessionOptions } } : {}),
+    ...(launchSessionOptions ? { sessionOptions: { ...launchSessionOptions } } : {}),
+    ...(launchChatSessionOptions !== undefined
+      ? { chatSessionOptions: { ...launchChatSessionOptions } }
+      : {}),
     ...(agentArgs !== undefined ? { agentArgs } : {}),
     ...(groupId ? { groupId } : {}),
-    prompt,
+    prompt: launchPrompt,
     // A chat the host declines reopens as a terminal with these arguments, so they keep its delivery.
-    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui'),
+    promptDelivery:
+      teamLaunch?.promptDelivery ?? resolveContinuationPromptDelivery(launchAgent, 'terminal-tui'),
     launchSource,
     ...(initialCwd ? { initialCwd } : {}),
     onPromptDeliveryUnconfirmed: () => {
@@ -139,7 +175,7 @@ export async function launchAgentSessionContinuation({
     },
     onPromptDelivered: () => {
       if (deliveryUnconfirmed) {
-        notifyDeliveryUnconfirmed(label, prompt)
+        notifyDeliveryUnconfirmed(label, launchPrompt)
         return
       }
       toast.success(
@@ -166,20 +202,37 @@ export async function launchAgentSessionContinuation({
     ...(delivery.chatSessionOptions !== undefined
       ? { chatLaunchOptions: delivery.chatSessionOptions }
       : {}),
+    ...(teamLaunch && teamSelection
+      ? {
+          requestedSurface: teamLaunch.requestedSurface,
+          ...(teamLaunch.selectedExecutionHostId
+            ? { selectedExecutionHostId: teamLaunch.selectedExecutionHostId }
+            : {}),
+          agentTeam: teamSelection
+        }
+      : {}),
     requestId: createNonSecureContextUuid(),
     workspace: worktreeLaunchWorkspace(worktreeId),
     tuiCustomization: { cwd: initialCwd }
   }
   // Capture preference routes before detection awaits; only deliberate picks demand a surface.
-  const planned = launchChoice
-    ? adoptAgentSessionLaunchVerdict({ ...request, ...launchChoice, worktreeId })
-    : planAgentSessionLaunch(useAppStore.getState(), request)
+  const planned = teamLaunch
+    ? planAgentSessionLaunch(useAppStore.getState(), request)
+    : launchChoice
+      ? adoptAgentSessionLaunchVerdict({ ...request, ...launchChoice, worktreeId })
+      : planAgentSessionLaunch(useAppStore.getState(), request)
   const plan = adoptAgentSessionLaunchVerdict({
     ...planned,
-    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
+    promptDelivery: resolveContinuationPromptDelivery(launchAgent, planned.route)
   })
+  if (teamLaunch && plan.route !== 'structured-native-chat') {
+    return false
+  }
   // A dialog closed while detection ran must not start the session the user just left.
-  if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {
+  if (
+    !(await ensureAgentAvailable(launchAgent, worktreeId, plan.route, signal)) ||
+    signal?.aborted
+  ) {
     return false
   }
   const state = useAppStore.getState()
@@ -205,12 +258,12 @@ export async function launchAgentSessionContinuation({
     void result.promptDeliveryResult
       .then((delivery) => {
         if (!delivery.delivered && !delivery.failureNotified && !delivery.unconfirmed) {
-          notifyDeliveryFailed(label, prompt)
+          notifyDeliveryFailed(label, launchPrompt)
         }
       })
       .catch((error) => {
         console.error('Agent session continuation prompt delivery failed', error)
-        notifyDeliveryFailed(label, prompt)
+        notifyDeliveryFailed(label, launchPrompt)
       })
   }
   return true

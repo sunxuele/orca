@@ -1,5 +1,7 @@
-import { useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { Users } from 'lucide-react'
 import { botRefKey, isSameBot } from '@/lib/bot-hosts'
+import { useBotGroups } from '@/lib/bot-group-list'
 import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -10,6 +12,16 @@ import type { Bot } from '../../../../shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { botClientMentionToken, botMentionToken } from '../../../../shared/bots/bot-mention-context'
+import { botGroupChatMentionToken } from '../../../../shared/bots/bot-group-chat-mention'
+import {
+  botGroupDraftAudience,
+  formatBotGroupAudience
+} from '../../../../shared/bots/bot-group-mentions'
+import { useBotLiveSessionMentions } from './use-bot-live-session-mentions'
+import type {
+  NativeChatBotGroupMention,
+  NativeChatRoomMention
+} from '../native-chat/composer/native-chat-composer-types'
 import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
@@ -27,7 +39,7 @@ import {
 import { useBotChatPicker } from './use-bot-chat-picker'
 import { NativeChatVisualOwnerContext } from '../native-chat/media/visuals/native-chat-visual-owner'
 import { useBotForWorkspace } from './bot-workspace'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar, CarriedBotAvatar } from './BotAvatar'
 import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import { useBotMentionTargets } from './use-bot-mention-targets'
 import { BotMentionHostBadge } from './BotMentionHostBadge'
@@ -51,7 +63,14 @@ export function useBotChatComposerRoom(
 ): NativeChatBotChatRoom | undefined {
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
-  const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null)
+  const botsEnabled = useBotsEnabled()
+  const bots = useBots(botsEnabled && workspaceId !== undefined && hostId !== null)
+  const {
+    mentions: liveMentions,
+    opened: openLiveSessions,
+    token: liveToken
+  } = useBotLiveSessionMentions(botsEnabled ? hostId : null)
+  const groups = useBotGroups(botsEnabled && hostId !== null)
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
   const listed = useMemo(() => {
@@ -70,6 +89,70 @@ export function useBotChatComposerRoom(
   const hostLabels = useBotHostLabels(
     listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
   )
+  const hostGroups = useMemo(
+    () => (hostId === null ? [] : groups.filter((group) => group.hostId === hostId)),
+    [groups, hostId]
+  )
+  const groupMentions = useMemo<NativeChatRoomMention[]>(
+    () =>
+      hostGroups.map((group) => {
+        const hostBots = bots.filter((bot) => bot.hostId === group.hostId)
+        const members = [
+          ...group.members.flatMap((member) => {
+            const bot = hostBots.find((entry) => entry.id === member.botId)
+            return bot
+              ? [
+                  {
+                    key: `local:${bot.id}`,
+                    name: bot.name,
+                    icon: <BotAvatar bot={bot} className="size-4 shrink-0" />
+                  }
+                ]
+              : []
+          }),
+          ...(group.remoteMembers ?? []).map((member) => ({
+            key: `remote:${member.environmentId}:${member.botId}`,
+            name: member.name,
+            icon: (
+              <CarriedBotAvatar
+                name={member.name}
+                avatar={member.avatar}
+                className="size-4 shrink-0"
+              />
+            )
+          }))
+        ]
+        const defaultLabel = formatBotGroupAudience(
+          botGroupDraftAudience('', group, hostBots),
+          group,
+          hostBots,
+          (key, fallback, values) => t(key, fallback, values)
+        )
+        const memberNames = members.map((member) => member.name).join(', ')
+        const groupInfo: NativeChatBotGroupMention = {
+          id: group.id,
+          name: group.name,
+          revision: group.revision,
+          icon: <Users className="size-4 shrink-0 text-muted-foreground" />,
+          members,
+          defaultLabel
+        }
+        return {
+          name: group.name,
+          key: `bot-group:${group.id}`,
+          recentKey: `bot-group:${group.id}`,
+          icon: <Users className="size-5 shrink-0 text-muted-foreground" />,
+          detail: [defaultLabel, memberNames].filter(Boolean).join(' '),
+          note: defaultLabel,
+          group: groupInfo
+        }
+      }),
+    [hostGroups, bots, t]
+  )
+  const opened = useCallback(() => {
+    refreshBotPurposes()
+    openLiveSessions()
+  }, [openLiveSessions])
   // Badges are relative to the chat's computer, so this window's own agents take its name too.
   const localLabel = useAppStore((state) =>
     selectExecutionHostDisplayLabel(state, LOCAL_EXECUTION_HOST_ID, { t })
@@ -77,46 +160,60 @@ export function useBotChatComposerRoom(
   // What each is for is read once for every chat, and only when someone opens `@`.
   const purposes = useKnownBotPurposes()
   return useMemo(() => {
-    if (listed.length === 0) {
+    if (!botsEnabled || hostId === null) {
       return undefined
     }
     return {
       withFiles: true,
-      opened: refreshBotPurposes,
-      mentions: listed.map((bot) => {
-        const own = self !== null && isSameBot(bot, self)
-        const detail = own ? undefined : purposes.get(botRefKey(bot))
-        const elsewhere = bot.hostId !== hostId
-        return {
-          name: bot.name,
-          // Keyed by bot and computer, so same-named bots on two computers both list.
-          key: botRefKey(bot),
-          id: bot.id,
-          recentKey: botRefKey(bot),
-          icon: <BotAvatar bot={bot} className="size-5 shrink-0" />,
-          ...(detail ? { detail } : {}),
-          ...(elsewhere
-            ? {
-                host: (
-                  <BotMentionHostBadge
-                    label={
-                      bot.hostId === LOCAL_EXECUTION_HOST_ID
-                        ? localLabel
-                        : hostLabels.get(bot.hostId)
-                    }
-                    inline
-                    offline={!live.includes(bot.hostId)}
-                  />
-                )
-              }
-            : {}),
-          ...(elsewhere && !live.includes(bot.hostId) ? { dimmed: true as const } : {}),
-          ...(own ? { note: t('bots.chat.mentionOwnChats', 'Your other chats') } : {}),
-          ...(bot.paused ? { unavailable: t('bots.chat.mentionPaused', 'Paused') } : {})
-        }
-      }),
+      opened,
+      mentions: [
+        ...listed.map((bot) => {
+          const own = self !== null && isSameBot(bot, self)
+          const detail = own ? undefined : purposes.get(botRefKey(bot))
+          const elsewhere = bot.hostId !== hostId
+          return {
+            name: bot.name,
+            // Keyed by bot and computer, so same-named bots on two computers both list.
+            key: botRefKey(bot),
+            id: bot.id,
+            recentKey: botRefKey(bot),
+            icon: <BotAvatar bot={bot} className="size-5 shrink-0" />,
+            ...(detail ? { detail } : {}),
+            ...(elsewhere
+              ? {
+                  host: (
+                    <BotMentionHostBadge
+                      label={
+                        bot.hostId === LOCAL_EXECUTION_HOST_ID
+                          ? localLabel
+                          : hostLabels.get(bot.hostId)
+                      }
+                      inline
+                      offline={!live.includes(bot.hostId)}
+                    />
+                  )
+                }
+              : {}),
+            ...(elsewhere && !live.includes(bot.hostId) ? { dimmed: true as const } : {}),
+            ...(own ? { note: t('bots.chat.mentionOwnChats', 'Your other chats') } : {}),
+            ...(bot.paused ? { unavailable: t('bots.chat.mentionPaused', 'Paused') } : {})
+          }
+        }),
+        ...groupMentions,
+        ...liveMentions
+      ],
       // Every chat, a bot's own too, names a picked bot by id, so one rule covers them all.
       token: (value: string) => {
+        if (value.startsWith('bot-group:')) {
+          const group = hostGroups.find((entry) => `bot-group:${entry.id}` === value)
+          if (group) {
+            return botGroupChatMentionToken(group)
+          }
+        }
+        const live = liveToken(value)
+        if (live !== undefined) {
+          return live
+        }
         const bot = listed.find((entry) => botRefKey(entry) === value)
         if (!bot) {
           return undefined
@@ -133,7 +230,23 @@ export function useBotChatComposerRoom(
       },
       placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
-  }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
+  }, [
+    botsEnabled,
+    listed,
+    groupMentions,
+    liveMentions,
+    hostGroups,
+    opened,
+    liveToken,
+    purposes,
+    self,
+    hostId,
+    live,
+    hostLabels,
+    localLabel,
+    t,
+    clientHosts
+  ])
 }
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null

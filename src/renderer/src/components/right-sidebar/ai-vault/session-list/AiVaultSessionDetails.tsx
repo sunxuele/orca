@@ -219,7 +219,7 @@ export function SessionInlineDetails({
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
               <MessageSquarePlus className="size-3.5" />
-              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
+              {t('components.agentSessionContinuation.handOffSession', 'Hand off session')}
             </Button>
           ) : null}
           {onOpenLog ? (

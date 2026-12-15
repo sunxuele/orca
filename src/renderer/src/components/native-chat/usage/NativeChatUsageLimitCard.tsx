@@ -189,19 +189,28 @@ export function NativeChatUsageLimitCard({
     phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
   const showResumeMenu = Boolean(actions?.canAutoSwitch && localSetting && shownClockAuto !== null)
 
+  const handOffPreparingLabel = t(
+    'components.native-chat.usageLimitActions.handOffPreparing',
+    'Preparing hand off…'
+  )
   const moreItems: UsageLimitMoreItem[] = [
     ...(actions?.handOff
       ? [
           {
             key: 'handOff',
             label: actions.preparing
-              ? t(
-                  'components.native-chat.usageLimitActions.handOffPreparing',
-                  'Preparing hand off…'
-                )
+              ? handOffPreparingLabel
               : t('components.native-chat.usageLimitActions.handOff', 'Hand off to agent'),
             disabled: !actionable || actions.disabled,
-            onSelect: actions.handOff
+            onSelect: () => actions.handOff?.()
+          },
+          {
+            key: 'handOffToTeam',
+            label: actions.preparing
+              ? handOffPreparingLabel
+              : t('components.agentSessionContinuation.handOffToTeam', 'Hand off to team'),
+            disabled: !actionable || actions.disabled,
+            onSelect: () => actions.handOff?.('team')
           }
         ]
       : []),

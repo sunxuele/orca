@@ -35,7 +35,8 @@ export const forkAgentSessionFromMenuPane = async (
 
 export const continueAgentSessionFromMenuPane = (
   context: TerminalPaneMenuAgentSessionContext,
-  pane: ManagedPane | null
+  pane: ManagedPane | null,
+  handoffTarget?: 'agent' | 'team'
 ): void => {
   if (!pane) {
     return
@@ -51,7 +52,7 @@ export const continueAgentSessionFromMenuPane = (
     initialCwd
   })
   if (request) {
-    context.onAgentSessionContinuationReady(request)
+    context.onAgentSessionContinuationReady(handoffTarget ? { ...request, handoffTarget } : request)
   }
 }
 
@@ -75,8 +76,8 @@ export function createTerminalPaneMenuAgentSessionActions({
   const onForkAgentSession = async (): Promise<void> =>
     forkAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
 
-  const onContinueAgentSessionInNewSession = (): void =>
-    continueAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
+  const onContinueAgentSessionInNewSession = (handoffTarget?: 'agent' | 'team'): void =>
+    continueAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane(), handoffTarget)
 
   const onCopyAgentSessionContext = async (): Promise<void> =>
     copyAgentSessionContextFromMenuPane(resolveMenuPane())

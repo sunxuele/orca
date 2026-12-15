@@ -8,6 +8,22 @@ import type { NativeChatComposerNotice } from './controls/native-chat-composer-n
 import type { NativeChatRecallSource } from '../drafts/native-chat-sent-prompt-history'
 import type { OrchestrationAgentReference } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 
+export type NativeChatBotGroupMentionMember = {
+  key: string
+  name: string
+  icon?: React.ReactNode
+}
+
+/** A bot group picked under `@` in a workspace chat; its recipients follow the reference. */
+export type NativeChatBotGroupMention = {
+  id: string
+  name: string
+  revision: number
+  icon?: React.ReactNode
+  members: readonly NativeChatBotGroupMentionMember[]
+  defaultLabel: string
+}
+
 /** A room target `@` lists, e.g. a bot group's member or another bot from a bot's chat. */
 export type NativeChatRoomMention = {
   name: string
@@ -30,6 +46,8 @@ export type NativeChatRoomMention = {
   host?: React.ReactNode
   /** Shown dimmed in its place, still pickable: its computer isn't connected now. */
   dimmed?: true
+  /** A bot group this row opens one level down to pick recipients. */
+  group?: NativeChatBotGroupMention
 }
 
 /** A multi-agent room: `@` names members, and the reply control reads the draft. A bot's own chat
@@ -44,6 +62,10 @@ export type NativeChatComposerRoom = {
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
   withFiles?: true
+  /** What picking the member with this `@` menu value puts in the draft; `@name` when absent. */
+  token?: (value: string) => string | undefined
+  /** Runs when `@` opens, to read what each member is or what sessions are live now. */
+  opened?: () => void
 }
 
 export type NativeChatComposerProps = {

@@ -38,7 +38,7 @@ import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelec
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
-import { AgentSessionContinuationMenuItem } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
+import { AgentSessionContinuationMenuItems } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
 import { AgentSessionContextCopyMenuItem } from '@/components/terminal-pane/clipboard/AgentSessionContextCopyMenuItem'
 import {
   noNativeChatContextMenuTarget,
@@ -73,7 +73,7 @@ export type UseNativeChatContextMenuArgs = {
   /** Bridge-only escape hatch; structured sessions have no terminal view. */
   onSwitchToTerminal?: () => void
   /** Hand off a standalone structured chat; terminal panes supply their own action. */
-  onHandOff?: () => void
+  onHandOff?: (handoffTarget?: 'agent' | 'team') => void
   handOffDisabled?: boolean
   actions: NativeChatContextMenuActions
   showTerminalPaneActions?: boolean
@@ -102,7 +102,7 @@ export type NativeChatContextMenuActions = {
   isPaneExpanded: boolean
   onToggleExpand: () => void
   canContinueAgentSessionInNewSession: boolean
-  onContinueAgentSessionInNewSession: () => void
+  onContinueAgentSessionInNewSession: (handoffTarget?: 'agent' | 'team') => void
   onCopyAgentSessionContext: () => void
   onSetTitle: () => void
   canClearPaneTitle: boolean
@@ -313,7 +313,7 @@ export function useNativeChatContextMenu({
           {onFind ? <NativeChatFindMenuItem onSelect={() => onFind(state.returnFocusTo)} /> : null}
           {standaloneMenu.quickCommands}
           {onHandOff ? (
-            <AgentSessionContinuationMenuItem disabled={handOffDisabled} onSelect={onHandOff} />
+            <AgentSessionContinuationMenuItems disabled={handOffDisabled} onSelect={onHandOff} />
           ) : null}
           {standaloneMenu.sessionItems}
           {showTerminalPaneActions ? (
@@ -331,7 +331,7 @@ export function useNativeChatContextMenu({
                 </DropdownMenuItem>
               ) : null}
               {actions.canContinueAgentSessionInNewSession ? (
-                <AgentSessionContinuationMenuItem
+                <AgentSessionContinuationMenuItems
                   onSelect={actions.onContinueAgentSessionInNewSession}
                 />
               ) : null}

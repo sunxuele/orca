@@ -309,7 +309,7 @@ export function TerminalPaneSurface({
           canResumeInNewNativeChat={activePaneCanResumeInChat}
           canContinueAgentSessionInNewSession={activePaneCanContinueInNewSession}
           onContinueAgentSessionInNewSession={(pane) =>
-            contextMenu.runForPane(pane.id, contextMenu.onContinueAgentSessionInNewSession)
+            contextMenu.runForPane(pane.id, () => contextMenu.onContinueAgentSessionInNewSession())
           }
           onSplitPane={splitTerminalPaneFromHeader}
           onBeginPaneDrag={beginPaneDragFromHeader}

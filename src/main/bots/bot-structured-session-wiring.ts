@@ -24,6 +24,7 @@ import { BOT_FIRST_RUN_RULES, botSessionAgent } from './bot-preamble'
 import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
+import { withBotLiveSessionTurnContext } from './bot-live-session-receive'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
 import {
@@ -103,10 +104,8 @@ export function botStructuredSessionWiring(deps: {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
   const botById = (botId: string): Bot | undefined => lookup.byId(botId)
   /** Only a new bot's Chat runs first run; its automations and threads run in the same home without. */
-  const inFirstRun = (botId: string, sessionId: string): boolean => {
-    const bot = botById(botId)
-    return bot?.firstRun === true && bot.chatSessionId === sessionId
-  }
+  const inFirstRun = (botId: string, sessionId: string): boolean =>
+    botById(botId)?.firstRun === true && botById(botId)?.chatSessionId === sessionId
   /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
   const launchScans = new Map<
     string,
@@ -122,7 +121,7 @@ export function botStructuredSessionWiring(deps: {
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
-  const turnContext = createBotTurnContext(
+  const baseTurnContext = createBotTurnContext(
     localBotHomeFilesystem,
     {
       rules: (botId, sessionId) => (inFirstRun(botId, sessionId) ? BOT_FIRST_RUN_RULES : null),
@@ -170,6 +169,7 @@ export function botStructuredSessionWiring(deps: {
     deps.unansweredQuestionNote,
     (botId) => botById(botId)?.name ?? null
   )
+  const turnContext = withBotLiveSessionTurnContext(baseTurnContext, lookup.byHome)
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets
   if (scrub) {
@@ -184,8 +184,7 @@ export function botStructuredSessionWiring(deps: {
       }
     })
   }
-  const botOfRecord = (record: AgentSessionRecord): Bot | null =>
-    lookup.byHome(record.location.workspaceId)
+  const botOfRecord = (record: AgentSessionRecord) => lookup.byHome(record.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
   const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()

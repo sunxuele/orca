@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  type ContextType,
-  type KeyboardEvent
-} from 'react'
+import { useCallback, useContext, useEffect, useMemo, type KeyboardEvent } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   nativeChatRoomNameMatches,
@@ -21,7 +14,7 @@ import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/
 // The composer pane provides the room it reads here.
 export { NativeChatRoomContext } from './native-chat-room-context'
 import {
-  type NativeChatRoomContext,
+  buildNativeChatRoomContextValue,
   NativeChatBotChatPickerContext,
   NativeChatBotChatRoomContext
 } from './native-chat-room-context'
@@ -34,7 +27,12 @@ import {
   type NativeChatMentionFiles
 } from './composer/pickers/use-native-chat-mention-files'
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
+import { useNativeChatMentionGroupSelection } from './composer/pickers/use-native-chat-mention-group-selection'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
+import {
+  highlightedNativeChatMentionValue,
+  orderNativeChatMentionValues
+} from './composer/pickers/native-chat-mention-groups'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
@@ -99,28 +97,52 @@ export function useNativeChatComposerMentions(
     mentionQuery: typedQuery,
     complete
   })
+  const {
+    groupOf,
+    drill: groupDrill,
+    open: groupDrillOpen,
+    optionValues: groupOptionValues,
+    enterHighlighted
+  } = useNativeChatMentionGroupSelection({
+    room,
+    draft,
+    caret,
+    mentionOpen: typedQuery !== null,
+    mentionQuery: typedQuery,
+    complete
+  })
   // Back from a bot's chats, the bots show for the `@query` they were found by.
-  const query = drill.parent?.query ?? typedQuery
-  const opened = query !== null && !ownRoom ? botChatRoom?.opened : undefined
+  const query = groupDrill.open ? groupDrill.open.filter : (drill.parent?.query ?? typedQuery)
+  const opened = query !== null ? room?.opened : undefined
   useEffect(() => {
     opened?.()
   }, [opened])
   const recent = useNativeChatRecentMentions()
   // A query with a space names a bot; file names never hold one.
-  const fileQuery = query !== null && /\s/.test(query) ? null : query
+  const fileQuery = groupDrillOpen ? null : query !== null && /\s/.test(query) ? null : query
   const workspaceFiles = useNativeChatMentionFiles({
     ...files,
     query: room && !room.withFiles ? null : fileQuery
   })
   const ranked = useMemo(
-    () => (room && query !== null ? rankNativeChatRoomMembers(room.mentions, query, recent) : null),
-    [room, query, recent]
+    () =>
+      room && query !== null && !groupDrillOpen
+        ? rankNativeChatRoomMembers(room.mentions, query, recent)
+        : null,
+    [room, query, recent, groupDrillOpen]
   )
   const pickable = useMemo(
-    () => ranked?.matches.filter((match) => !match.unavailable).map((match) => match.value) ?? [],
-    [ranked]
+    () =>
+      orderNativeChatMentionValues(
+        ranked?.matches.filter((match) => !match.unavailable).map((match) => match.value) ?? [],
+        room
+      ),
+    [ranked, room]
   )
   const mentionFiles = useMemo<NativeChatMentionFiles>(() => {
+    if (groupDrillOpen) {
+      return { files: groupOptionValues, loading: false, failed: false }
+    }
     if (!room) {
       return workspaceFiles
     }
@@ -130,18 +152,22 @@ export function useNativeChatComposerMentions(
         : { ...workspaceFiles, files: [...pickable, ...workspaceFiles.files] }
     }
     return query === null ? NO_MATCHES : { files: pickable, loading: false, failed: false }
-  }, [room, query, fileQuery, pickable, workspaceFiles])
+  }, [groupDrillOpen, groupOptionValues, room, query, fileQuery, pickable, workspaceFiles])
   const botIdOf = useCallback((value: string) => memberOf(room, value)?.id ?? null, [room])
   const chooseMention = useCallback(
     (value: string) => {
+      if (groupOf(value)) {
+        groupDrill.enter(value)
+        return
+      }
+      const member = memberOf(room, value)
       const id = botIdOf(value)
       // The chat's own bot alone is this chat's bot: its row opens its other chats instead.
       if (id !== null && drillPicker && id === drillPicker.selfId) {
         drill.enter(id)
         return
       }
-      const token = ownRoom ? undefined : botChatRoom?.token?.(value)
-      const member = memberOf(room, value)
+      const token = room?.token?.(value)
       if (member) {
         // Keyed the way the ranking reads it, so a member with a key but no recentKey still leads.
         recordNativeChatRecentMention(member.recentKey ?? member.name)
@@ -154,28 +180,12 @@ export function useNativeChatComposerMentions(
         completeMention(value, picked)
       }
     },
-    [botIdOf, drillPicker, drill, completeMention, room, ownRoom, botChatRoom]
+    [botIdOf, drillPicker, drill, groupDrill, groupOf, completeMention, room]
   )
 
   const chosen = useBotChatPillChecks(draft, chatPicker)
-  const roomContext = useMemo<ContextType<typeof NativeChatRoomContext>>(
-    () =>
-      room
-        ? {
-            replies: room.replies?.(draft) ?? null,
-            mentions: room.mentions,
-            withFiles: room.withFiles === true,
-            unavailable:
-              ranked?.matches.filter((match) => match.unavailable).map((match) => match.value) ??
-              [],
-            matches: ranked?.matches,
-            recentCount: ranked?.recentCount ?? 0,
-            query: query ?? '',
-            ...(drillPicker ? { chats: { picker: drillPicker, drill } } : {})
-          }
-        : null,
-    [room, draft, ranked, query, drillPicker, drill]
-  )
+  const roomFields = { room, draft, ranked: ranked ?? null, query, drillPicker, drill, groupDrill }
+  const roomContext = buildNativeChatRoomContextValue(roomFields)
 
   const handleKey = useCallback(
     (event: KeyboardEvent<HTMLElement>, activeSuggestion: number): boolean => {
@@ -192,14 +202,32 @@ export function useNativeChatComposerMentions(
         }
         return false
       }
-      const files = mentionFiles.files
-      const highlighted =
-        query !== null && files.length > 0
-          ? botIdOf(files[Math.min(activeSuggestion, files.length - 1)] ?? '')
-          : null
+      if (groupDrillOpen) {
+        return groupDrill.onKey(event)
+      }
+      const highlightedValue = highlightedNativeChatMentionValue(
+        mentionFiles.files,
+        query,
+        activeSuggestion
+      )
+      if (enterHighlighted(event, highlightedValue)) {
+        return true
+      }
+      const highlighted = highlightedValue !== null ? botIdOf(highlightedValue) : null
       return drill.onKey(event, highlighted)
     },
-    [botIdOf, caret, chatPicker, chosen, drill, mentionFiles.files, query]
+    [
+      botIdOf,
+      caret,
+      chatPicker,
+      chosen,
+      drill,
+      enterHighlighted,
+      groupDrill,
+      groupDrillOpen,
+      mentionFiles.files,
+      query
+    ]
   )
 
   const notice = useMemo((): NativeChatComposerNotice | null => {
@@ -228,10 +256,14 @@ export function useNativeChatComposerMentions(
   // after the `@` has spaces its trigger can't hold.
   const autocomplete = useMemo<ComposerAutocomplete>(
     () =>
-      (drilled || parentFrom !== null) && picker.autocomplete.mode !== 'mention'
-        ? { mode: 'mention', query: query ?? '', triggerKey: `@:${parentFrom ?? 'chats'}` }
+      (groupDrillOpen || drilled || parentFrom !== null) && picker.autocomplete.mode !== 'mention'
+        ? {
+            mode: 'mention',
+            query: query ?? '',
+            triggerKey: `@:${groupDrillOpen ? 'group' : (parentFrom ?? 'chats')}`
+          }
         : picker.autocomplete,
-    [drilled, parentFrom, picker.autocomplete, query]
+    [groupDrillOpen, drilled, parentFrom, picker.autocomplete, query]
   )
   // While a bot's chats show, the focused editor names their highlighted option, not a bot's.
   const shown = drillPicker?.shown
@@ -269,8 +301,8 @@ export function useNativeChatComposerMentions(
     notices: allNotices,
     /** The `@` list's options: a bot's chats while they show (by id), else bots and files. */
     listed,
-    /** The highlighted option among `listed` while a bot's chats show; else the composer's own. */
-    activeIndex: drilled ? drill.activeIndex : null,
+    /** The highlighted option among `listed` while a bot's chats or a bot group's recipients show; else the composer's own. */
+    activeIndex: groupDrillOpen ? groupDrill.activeIndex : drilled ? drill.activeIndex : null,
     mentionFiles,
     chooseMention,
     roomContext,

@@ -9,6 +9,8 @@ import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../shared/
 import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
 import { translate } from '@/i18n/i18n'
 import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { nativeChatReplyQuoteOf } from '../reply/native-chat-reply-quote'
+import { hasExplicitBotGroupChatMention } from '../../bot-group-deliveries/native-chat-bot-group-bridge'
 import type { StructuredAgentSessionCommandOutcome } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
@@ -46,6 +48,18 @@ export async function dispatchNativeChatStructuredComposerText(
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
+  // A picked group is addressed from the user's own words, never from quoted or example text.
+  const pickedText = nativeChatReplyQuoteOf(prompt)?.rest ?? prompt
+  if (transport.sendBotGroup && hasExplicitBotGroupChatMention(pickedText)) {
+    const result = await transport.sendBotGroup(pickedText, attachments)
+    return {
+      accepted: result.accepted,
+      error: result.accepted
+        ? null
+        : (result.error ?? translate('components.native-chat.messageNotSent', 'Message not sent')),
+      revealsTranscript: false
+    }
+  }
   const pickedModeSkill =
     agentSessionInteractionCommand('codex', prompt) !== null &&
     skills.some((skill) => prompt.trimEnd() === `/${skill.name}`)

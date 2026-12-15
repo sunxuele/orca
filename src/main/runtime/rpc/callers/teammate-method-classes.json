@@ -796,6 +796,8 @@
     "bots.linear.unlink",
     "bots.links.list",
     "bots.links.unlink",
+    "bots.liveSessions.list",
+    "bots.liveSessions.read",
     "bots.lookAround.lookNow",
     "bots.lookAround.set",
     "bots.memory.edit",

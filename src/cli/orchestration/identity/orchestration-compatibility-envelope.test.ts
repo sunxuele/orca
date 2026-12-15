@@ -18,4 +18,22 @@ describe('the session a connector call names', () => {
       ).toBeUndefined()
     }
   })
+
+  it('is sent with a local live-session read so the host can check the receiving bot session', () => {
+    const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT })
+    expect(
+      evidence.envelopeFor('bots.liveSessions.read', {
+        remote: false,
+        mutation: false,
+        requestId: undefined
+      }).orchestrationCompatibilityEvidence?.agentSessionId
+    ).toBe(CHAT)
+    expect(
+      evidence.envelopeFor('bots.liveSessions.read', {
+        remote: true,
+        mutation: false,
+        requestId: undefined
+      }).orchestrationCompatibilityEvidence
+    ).toBeUndefined()
+  })
 })

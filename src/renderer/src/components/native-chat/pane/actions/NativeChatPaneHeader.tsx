@@ -69,10 +69,7 @@ export function NativeChatPaneHeader({
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const split = t('components.native-chat.splitRight', 'Split Right')
   const splitShortcutCombos = useShortcutKeyComboDetails('terminal.splitRight')
-  const handOffLabel = t(
-    'components.agentSessionContinuation.handOffToAnotherAgent',
-    'Hand off to agent'
-  )
+  const handOffLabel = t('components.agentSessionContinuation.handOffSession', 'Hand off session')
   // Whose Home this chat is: on a shared agent the Home slot is the viewer's own.
   const homeOf = hostedChat && homeRule && bot ? botHomeOfSession(bot, nativeChat.sessionId) : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)

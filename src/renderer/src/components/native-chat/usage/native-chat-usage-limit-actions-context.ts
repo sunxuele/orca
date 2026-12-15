@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 
 export type UsageLimitActions = {
   account: ReactNode
-  handOff?: () => void
+  handOff?: (handoffTarget?: 'agent' | 'team') => void
   /** True when this chat's provider supports automatic account switching and has 2+ saved switchable accounts. */
   canAutoSwitch?: boolean
   disabled: boolean

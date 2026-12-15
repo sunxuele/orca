@@ -3,6 +3,7 @@ import { BotServerOutageCard } from '@/components/bots/BotServerOutageCard'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { NativeChatComposer } from '../../composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import { NativeChatBotGroupReplies } from '../../bot-group-deliveries/NativeChatBotGroupReplies'
 import { NativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import { NativeChatDockStandaloneJoinedCardSlot } from './native-chat-dock-joined-card'
@@ -46,6 +47,11 @@ export function NativeChatStructuredDockFooter({
 }): React.JSX.Element {
   return (
     <>
+      <NativeChatBotGroupReplies
+        target={pane.target}
+        sessionId={pane.sessionId}
+        isVisible={pane.isVisible}
+      />
       <NativeChatDockStandaloneJoinedCardSlot />
       {botServerDown && hostOutage ? (
         <BotServerOutageCard key={hostOutage.environmentId} outage={hostOutage} />

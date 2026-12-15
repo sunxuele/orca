@@ -11,6 +11,7 @@ import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native
 import { readNativeChatDraftCache } from '../native-chat/drafts/native-chat-draft-views'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupReplyPicker } from './BotGroupReplyPicker'
+import { useBotLiveSessionMentions } from './use-bot-live-session-mentions'
 
 /** The group composer's room: `@` lists members, and who would answer the current draft. */
 export function useBotGroupComposerRoom(
@@ -54,6 +55,7 @@ export function useBotGroupComposerRoom(
   const namesKey = memberBots.map((bot) => bot.name).join('\n')
   const mentionNames = useMemo(() => (namesKey ? namesKey.split('\n') : []), [namesKey])
   const changeGroup = useLatestHandler(onGroupChange)
+  const liveSessions = useBotLiveSessionMentions(group?.hostId ?? null)
   const room = useMemo<NativeChatComposerRoom | undefined>(
     () =>
       group && {
@@ -63,17 +65,30 @@ export function useBotGroupComposerRoom(
         mentions: [
           ...memberBots.map((bot) => ({
             name: bot.name,
+            key: `bot-group:${botRefKey(bot)}`,
             recentKey: botRefKey(bot),
             icon: <BotAvatar bot={bot} className="size-5 shrink-0" />
           })),
           {
             name: 'everyone',
+            key: 'bot-group:everyone',
             icon: <Users className="size-4 shrink-0 text-muted-foreground" />
-          }
+          },
+          ...liveSessions.mentions
         ],
+        opened: liveSessions.opened,
+        token: liveSessions.token,
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
       },
-    [changeGroup, group, memberBots, t]
+    [
+      changeGroup,
+      group,
+      memberBots,
+      liveSessions.mentions,
+      liveSessions.opened,
+      liveSessions.token,
+      t
+    ]
   )
   return { room, mentionNames, recipientId }
 }

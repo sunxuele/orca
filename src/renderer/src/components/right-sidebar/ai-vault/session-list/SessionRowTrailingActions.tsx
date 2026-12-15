@@ -78,7 +78,7 @@ export function SessionRowTrailingActions({
   showJumpToWorktree: boolean
   onJumpToWorktree?: () => void
   onResume: () => void
-  onContinueInNewSession?: () => void
+  onContinueInNewSession?: (handoffTarget?: 'agent' | 'team') => void
   /** Passed through to the overflow menu only; the resting row keeps its two-icon budget. */
   onResumeInNewChat?: () => void
   onResumeInNewCli?: () => void
@@ -200,8 +200,8 @@ export function SessionRowTrailingActions({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={t(
-                    'components.agentSessionContinuation.handOffToAnotherAgent',
-                    'Hand off to agent'
+                    'components.agentSessionContinuation.handOffSession',
+                    'Hand off session'
                   )}
                   draggable={false}
                   onClick={(event) => {
@@ -215,10 +215,7 @@ export function SessionRowTrailingActions({
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {t(
-                  'components.agentSessionContinuation.handOffToAnotherAgent',
-                  'Hand off to agent'
-                )}
+                {t('components.agentSessionContinuation.handOffSession', 'Hand off session')}
               </TooltipContent>
             </Tooltip>
           ) : null}

@@ -29,6 +29,11 @@ export type NativeChatStructuredComposerTransport = {
     attachments: readonly NativeChatComposerImageAttachment[],
     request?: StructuredAgentSessionSendRequest
   ) => boolean | 'queued' | Promise<boolean>
+  /** An explicit bot-group reference posts to that group instead of this chat's agent. */
+  sendBotGroup?: (
+    text: string,
+    attachments: readonly NativeChatComposerImageAttachment[]
+  ) => Promise<{ accepted: boolean; error: string | null }>
   /** A send is out: Send stays disabled, and a send returns false, until it settles. */
   sendOut?: boolean
   /** Send is held for this reason, which the disabled button says. */

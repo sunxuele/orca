@@ -20,11 +20,13 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 
+type HandoffTarget = 'agent' | 'team'
+
 export type NativeChatHandOff = {
   /** This chat can seed another agent from its owning workspace. */
   available: boolean
   preparing: boolean
-  open: () => void
+  open: (handoffTarget?: HandoffTarget) => void
   /** Drops a pending or open hand-off, e.g. when the conversation it describes moves on. */
   reset: () => void
   dialog: ReactNode
@@ -55,6 +57,7 @@ export function useNativeChatHandOff({
     directory
   ])
   const operationSerial = useRef(0)
+  const handoffTargetRef = useRef<HandoffTarget | undefined>(undefined)
   type Attempt = { key: string; operation: number } & (
     | { phase: 'preparing' }
     | { phase: 'prepared'; request: AgentSessionContinuationRequest }
@@ -95,6 +98,7 @@ export function useNativeChatHandOff({
     if (active.current) {
       return
     }
+    const handoffTarget = handoffTargetRef.current
     const current: Attempt = {
       key: intentKey,
       operation: ++operationSerial.current,
@@ -158,7 +162,8 @@ export function useNativeChatHandOff({
           workspacePath: directory.worktreePath,
           initialCwd: directory.worktreePath,
           groupId: pane.groupId,
-          launchSource: 'native_chat'
+          launchSource: 'native_chat',
+          ...(handoffTarget ? { handoffTarget } : {})
         }
       }
       active.current = prepared
@@ -188,9 +193,13 @@ export function useNativeChatHandOff({
     chatNaming,
     messages
   ])
-  const open = useCallback(() => {
-    void prepare()
-  }, [prepare])
+  const open = useCallback(
+    (handoffTarget?: HandoffTarget) => {
+      handoffTargetRef.current = handoffTarget
+      void prepare()
+    },
+    [prepare]
+  )
   return {
     available,
     preparing: currentAttempt?.phase === 'preparing',
