@@ -70,6 +70,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
   /** The plan last written in the turn of the chat's newest tool call, or null. */
   latestTaskList(): Promise<NativeChatTaskList | null>
+  /** 最近一次清理后最新的已确认压缩行 itemId；无则为 null。 */
+  latestCompactionItemId(): Promise<string | null>
   runMentions(
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>

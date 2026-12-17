@@ -50,6 +50,8 @@ A project chat whose team is configured coordinates work through `orca orchestra
 
 The complete operation formats, parallel dependency rules, conversation reuse, and failure recovery are bundled with the CLI and work offline in any workspace: `orca skills get orchestration --reference references/team-orchestration.md`.
 
+If a team coordinator's provider confirms a context compaction (currently Codex and Claude), Orca restores one short coordinator-role reminder on the next eligible person message in that chat, then records a durable receipt so later turns do not repeat it. Mailbox wakes, commands, and non-text messages neither carry nor consume it. Other providers are not inferred from requested compactions, and Orca never automatically runs `inspect` or changes scheduling.
+
 Task IDs printed in terminals, such as `task_...`, are clickable links. Clicking one asks the Orca runtime for the task's current dispatch and focuses the assigned terminal, including when the task lives in a remote or SSH runtime.
 
 ## Preferred supervised loop

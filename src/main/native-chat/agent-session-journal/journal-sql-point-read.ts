@@ -9,6 +9,7 @@ import { readJournalSqlRequestFailure } from './journal-sql-request-failure-read
 import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
 import { readJournalDomainTurnAnswersConversation } from './journal-domain-turn-attribution'
 import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
+import { readJournalDomainLatestCompactionItem } from './journal-domain-latest-compaction'
 import { readJournalGeneration } from './journal-generation-read'
 import { readJournalDomainAcceptedSendUnopened } from './journal-domain-accepted-unopened'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
@@ -104,6 +105,11 @@ function read(
       return {
         kind: operation.kind,
         target: readJournalDomainRewindTarget(scope, operation.itemId)
+      }
+    case 'latest-compaction-item':
+      return {
+        kind: operation.kind,
+        itemId: readJournalDomainLatestCompactionItem(scope)
       }
     case 'naming-prompt':
     case 'automation-run':

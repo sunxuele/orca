@@ -26,7 +26,7 @@ import {
 import { readTeamPlans, type TeamPlan } from './team-store'
 import { writeTeamPlanInWorker, writeTeamSessionBindingInWorker } from './team-store-writes'
 import { runTeamCommandInWorker, runTeamReportInWorker } from './team-write-transactions'
-import { callTeam } from './team-runtime'
+import { callTeam, type TeamInspectResult } from './team-runtime'
 import { startFreshRecoveredTeamStep } from './team-model-recovery-runtime'
 import { teamStepPreamble } from './team-dispatch-prompt'
 
@@ -53,7 +53,7 @@ const memberId = 'aa8fd8a0-b1ee-43a0-9f85-4478957ccfe2'
 const workspaceId = 'repo-1::worktree'
 
 type PlanCommand = Extract<ReturnType<typeof TeamOperation.parse>, { operation: 'plan' }>
-type InspectResult = { plans: TeamPlan[] }
+type InspectResult = TeamInspectResult
 
 let db: OrchestrationDb
 let coordinator: OrcaSessionId
@@ -616,3 +616,61 @@ it.each(interruptionFailureCases)(
     expect(warn).toHaveBeenCalled()
   }
 )
+
+it('returns the frozen team only to a bound coordinator with no plans', async () => {
+  writeTeamSessionBindingInWorker(db, {
+    sessionId: coordinator,
+    workspaceId,
+    repoId: 'repo-1',
+    provider: 'codex',
+    mode: 'team',
+    team
+  })
+
+  const empty = await inspectTeam()
+  expect(empty).toEqual({ plans: [], conversations: [], team })
+
+  const filtered = await callTeam(
+    { operation: 'inspect', planId: 'missing-plan' },
+    coordinatorContext
+  )
+  expect(filtered).toEqual({ plans: [], conversations: [] })
+
+  const plan = await submitPlan(['a1'])
+  const planned = await inspectTeam()
+  expect(planned).not.toHaveProperty('team')
+  expect(planned.plans).toMatchObject([{ id: plan.id, team }])
+  expect(planned.conversations).toEqual([])
+})
+
+it('does not expose the frozen team to unbound, team-off, or worker callers', async () => {
+  expect(await inspectTeam()).not.toHaveProperty('team')
+
+  writeTeamSessionBindingInWorker(db, {
+    sessionId: coordinator,
+    workspaceId,
+    repoId: 'repo-1',
+    provider: 'codex',
+    mode: 'none',
+    team: null
+  })
+  expect(await inspectTeam()).not.toHaveProperty('team')
+
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'worker work' })
+  const worker = createStructuredWorkerDispatch(task.id)
+  const workerCaller = workerContext(worker.dispatchId)
+  const workerOrchestrationCaller = workerCaller.orchestrationCaller
+  if (!workerOrchestrationCaller || workerOrchestrationCaller.kind === 'peer') {
+    throw new Error('expected a worker session caller')
+  }
+  writeTeamSessionBindingInWorker(db, {
+    sessionId: workerOrchestrationCaller.sessionId,
+    workspaceId,
+    repoId: 'repo-1',
+    provider: 'codex',
+    mode: 'team',
+    team
+  })
+  const inspected = await callTeam({ operation: 'inspect' }, workerCaller)
+  expect(inspected).not.toHaveProperty('team')
+})

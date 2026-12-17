@@ -19,6 +19,7 @@ import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runti
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
+import { readTeamSessionBinding as readTeamSessionBindingFromDb } from '../../orchestration/team/team-store'
 import {
   isStructuredWorkerChat,
   structuredWorkerOpenTaskTitle,
@@ -175,6 +176,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       logger,
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      readTeamSessionBinding: (sessionId) => {
+        const db = context.getExistingOrchestrationDb()
+        return db ? readTeamSessionBindingFromDb(db, sessionId) : null
+      },
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: {

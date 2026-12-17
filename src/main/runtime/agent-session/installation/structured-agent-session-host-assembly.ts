@@ -2,6 +2,7 @@
 
 import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { readTurnEndedItems } from '../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
+import { withTeamCoordinatorCompactionReminder } from '../../../native-chat/agent-session-wire/structured-agent-session-team-compaction-reminder'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
@@ -83,6 +84,14 @@ export async function installOnJournal(
       void providerNaming.push(record)
     }
   }
+  const turnContext = deps.readTeamSessionBinding
+    ? withTeamCoordinatorCompactionReminder(deps.turnContext, {
+        readCompactionItemId: async (sessionId) =>
+          host ? (await host.journalReads(sessionId)).latestCompactionItemId() : null,
+        readTeamSessionBinding: deps.readTeamSessionBinding,
+        readRecord: (sessionId) => store.getRecord(sessionId)
+      })
+    : deps.turnContext
   host = new StructuredAgentSessionHost({
     store,
     adapter,
@@ -124,7 +133,7 @@ export async function installOnJournal(
     ...(deps.conversationNaming
       ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
       : {}),
-    ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
+    ...(turnContext ? { turnContext } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.autoFallsBackToAsk ? { autoFallsBackToAsk: deps.autoFallsBackToAsk } : {}),
     ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),

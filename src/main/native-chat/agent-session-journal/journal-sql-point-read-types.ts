@@ -102,6 +102,7 @@ export type JournalSqlPointRead = {
     | { kind: 'canonical-item-id'; itemId: string }
     | { kind: 'provider-activity'; fence: number }
     | { kind: 'latest-stop' }
+    | { kind: 'latest-compaction-item' }
     | { kind: 'accepted-send-unopened' }
     | { kind: 'turn-removed'; turnId: string }
     | { kind: 'queue'; operation: JournalSqlQueueRead }
@@ -168,6 +169,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'canonical-item-id'; itemId: string }
   | { kind: 'provider-activity'; at: number | undefined }
   | { kind: 'latest-stop'; stop: JournalLatestStop | null }
+  | { kind: 'latest-compaction-item'; itemId: string | null }
   | { kind: 'accepted-send-unopened'; unopened: boolean }
   | { kind: 'turn-removed'; removed: boolean }
   | { kind: 'queue'; result: JournalSqlQueueReadResult }

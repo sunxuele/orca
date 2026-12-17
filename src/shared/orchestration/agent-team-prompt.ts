@@ -3,6 +3,10 @@ import type { RepoAgentTeam } from '../repository/repo-agent-team'
 export const PROJECT_AGENT_TEAM_PROMPT_PREFIX =
   'You are the coordinator for this project conversation.'
 
+/** 压缩后恢复团队协调员职责的单次短提醒；不触发调度。 */
+export const PROJECT_AGENT_TEAM_COMPACTION_REMINDER =
+  '[Orca team coordinator reminder: this conversation was compacted. You are still the coordinator for this project team. First use `orca orchestration team --spec-file <UTF-8 JSON file> --json` with `{"operation":"inspect"}` to restore the team and its plans; then dispatch work by member responsibility, review, and summarize accepted work. Read the built-in `team-orchestration.md` if needed. This reminder only restores your role and is not a new user request.]'
+
 /** 初始化主 Agent 的职责与整个会话的任务派发规则；授权始终来自结构化启动请求。 */
 export function projectAgentTeamPrompt(team: RepoAgentTeam, repoId: string, task?: string): string {
   const workers = team.workers.map((member, index) => ({ role: `worker-${index + 1}`, ...member }))

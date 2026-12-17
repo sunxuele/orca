@@ -28,6 +28,13 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { requirePlanTeam } from './team-session-binding'
 import { teamConversations } from './team-conversation'
 
+export type TeamInspectResult = {
+  plans: TeamPlan[]
+  conversations: ReturnType<typeof teamConversations>
+  /** 已绑定但尚无计划的主控取回冻结名单；其它调用不附加。 */
+  team?: RepoAgentTeam
+}
+
 const queues = new WeakMap<OrchestrationDb, Promise<unknown>>()
 
 export async function runQueuedTeam<T>(db: OrchestrationDb, run: () => Promise<T>): Promise<T> {
@@ -88,7 +95,23 @@ export async function executeTeamOperation(
         (!operation.planId || plan.id === operation.planId)
     )
     const owned = current.filter((plan) => plan.sessionId === caller.sessionId)
-    return { plans: current, conversations: teamConversations(db, owned) }
+    const binding =
+      operation.planId === undefined && current.length === 0 && !dispatch
+        ? readTeamSessionBinding(db, caller.sessionId)
+        : null
+    const team =
+      binding?.mode === 'team' &&
+      binding.team &&
+      binding.sessionId === caller.sessionId &&
+      binding.workspaceId === caller.workspaceId
+        ? binding.team
+        : undefined
+    const result: TeamInspectResult = {
+      plans: current,
+      conversations: teamConversations(db, owned),
+      ...(team ? { team } : {})
+    }
+    return result
   }
   const fingerprint = JSON.stringify(operation)
   const replay = replayTeamRequest(db, operation.requestId, caller.sessionId, fingerprint)
