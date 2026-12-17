@@ -1465,6 +1465,7 @@
 1 src/main/wsl/orcad/wsl-orcad-liveness-wiring.ts
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
+1 src/main/zcode/structured/zcode-process.ts # 仅启动 ZCode 子进程时调用一次托管启动器，同步路径检查仅在 ENOENT 启动失败时执行并缓存。
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts

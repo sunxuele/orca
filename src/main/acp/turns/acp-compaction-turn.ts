@@ -11,7 +11,6 @@ import {
   AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
   agentSessionCompactionRow
 } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import {
@@ -22,7 +21,15 @@ import {
 } from './acp-turn-failure-evidence'
 import type { AcpTurnFailures } from '../timeline/acp-turn-failures'
 import { acpUsedEstimate } from '../timeline/acp-context-usage'
-import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type {
+  CompactionUpdate,
+  ContentBlock,
+  SessionUpdate
+} from '../generated/acp-protocol.generated'
 
 export function acpCompactPrompt(instructions?: string, command?: string): ContentBlock[] {
   return [{ type: 'text', text: agentSessionCompactCommandText(instructions, command) }]
@@ -44,14 +51,43 @@ export type AcpCompactionFrame = {
   usage?: AgentSessionContextUsage
 }
 
+/** 读取标准或方言映射的压缩报告。 */
+export function readAcpCompactionReport(
+  update: SessionUpdate,
+  dialect: Pick<AcpDialect, 'compactionUpdate'>
+): CompactionUpdate | undefined {
+  return update.sessionUpdate === 'compaction_update' ? update : dialect.compactionUpdate?.(update)
+}
+
+/** 普通 turn 中已确认完成的压缩生成持久行；仅显式声明压缩能力的 dialect 接入。 */
+export function acpCompactionCompletionEvent(
+  update: SessionUpdate,
+  dialect: Pick<AcpDialect, 'compactionUpdate' | 'clientCapabilities'>,
+  turn: string | undefined,
+  join: ProviderTimelineJoin
+): ProviderTimelineEvent | undefined {
+  if (dialect.clientCapabilities?.session?.compaction == null) {
+    return undefined
+  }
+  const report = readAcpCompactionReport(update, dialect)
+  if (report?.status !== 'completed' || turn === undefined) {
+    return undefined
+  }
+  return {
+    type: 'item.close',
+    item: `compaction:${report.compactionId}`,
+    body: agentSessionCompactionRow(),
+    join
+  }
+}
+
 /** Returns true when the update belongs to the compaction. */
 export function readAcpCompactionUpdate(
   compaction: AcpCompaction,
   update: SessionUpdate,
   dialect: Pick<AcpDialect, 'compactionUpdate'>
 ): boolean {
-  const report =
-    update.sessionUpdate === 'compaction_update' ? update : dialect.compactionUpdate?.(update)
+  const report = readAcpCompactionReport(update, dialect)
   if (report) {
     if (report.status === 'in_progress') {
       compaction.startedId = report.compactionId

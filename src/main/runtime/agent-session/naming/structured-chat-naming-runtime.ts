@@ -97,7 +97,8 @@ export function structuredChatNamingDeps(
           'devin',
           'codebuddy',
           'dsh',
-          'qoder-cn'
+          'qoder-cn',
+          'zcode'
         ].includes(record.provider)
       ) {
         return null

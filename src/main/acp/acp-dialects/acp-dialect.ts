@@ -318,7 +318,7 @@ export type AcpDialect = {
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
-  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | '_meta'>
+  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | '_meta' | 'session'>
   /** Requests that name no session; they belong to the chat's own. */
   sessionlessRequests?: readonly string[]
   /** Claimed permission requests are never auto-approved. */

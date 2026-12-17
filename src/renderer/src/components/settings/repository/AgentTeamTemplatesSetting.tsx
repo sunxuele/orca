@@ -6,7 +6,10 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
 import { sourceControlRepoAgentRows } from '@/lib/source-control/ai/source-control-agent-picker'
-import { agentMenuRowReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  isAgentMenuZeroReady,
+  listAgentPickerEntries
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   repoAgentTeamSchema,
@@ -69,13 +72,23 @@ export function AgentTeamTemplatesSetting({
   const rows = sourceControlRepoAgentRows(repo)
   const observation = useAgentMenuObservation(rows.target, true, rows.detectionTarget)
   const inventory = useAgentLaunchPickerInventory(undefined, observation.model, true)
-  const entries = inventory.filter(
-    (entry) =>
-      entry.rows.some(agentMenuRowReady) &&
+  const listed = isAgentMenuZeroReady(observation.model)
+    ? []
+    : listAgentPickerEntries(inventory, '')
+  const entries = listed.filter((entry) => {
+    if (!entry.surfaces.includes('chat')) {
+      return false
+    }
+    // ZCode 会话内才列模型，无静态模型目录。
+    if (entry.agent === 'zcode') {
+      return true
+    }
+    return (
       !entry.catalog.unavailable &&
       entry.catalog.origin !== 'unknown' &&
       (entry.catalog.models.length > 0 || entry.agent === 'dsh')
-  )
+    )
+  })
   const draftSchema = draft ? repoAgentTeamSchema.safeParse(draft.team) : null
   const canSave = Boolean(draft && draft.name.trim() && draftSchema?.success)
 

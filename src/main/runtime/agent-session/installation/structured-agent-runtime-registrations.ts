@@ -25,6 +25,7 @@ import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structure
 import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
 import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connection'
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
+import { createZcodeConnection } from '../../../zcode/structured/zcode-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
 import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
@@ -227,9 +228,11 @@ function createAcpAdapter(
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       connect:
         deps.openAcpConnection ??
-        (spec.agent === 'opencode' || spec.agent === 'opencode2'
-          ? createOpenCodeAcpConnection
-          : createAcpAgentConnection),
+        (spec.agent === 'zcode'
+          ? createZcodeConnection
+          : spec.agent === 'opencode' || spec.agent === 'opencode2'
+            ? createOpenCodeAcpConnection
+            : createAcpAgentConnection),
       onChildWorkEvidence: (sessionId, evidence, producer) =>
         context.host()?.publishChildWorkEvidence(sessionId, evidence, producer),
       keptWork: async (sessionId) => {

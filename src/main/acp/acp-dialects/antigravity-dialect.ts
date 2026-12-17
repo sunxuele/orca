@@ -198,7 +198,7 @@ const CONTEXT_COMMAND_SLASH = /(^|[\s\u0085])\/(?=[^\s\u0085/]+(?![^\s\u0085]))/
 
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // With forms, ask_question carries a write-in field per question; permissions cannot carry text.
-  clientCapabilities: { elicitation: { form: {} } },
+  clientCapabilities: { elicitation: { form: {} }, session: { compaction: {} } },
   request: (method, params) =>
     antigravityQuestionForm(method, params) ??
     antigravityQuestionRequest(method, params) ??

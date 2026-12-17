@@ -34,8 +34,9 @@ export function isAcpUrlElicitation(params: unknown): boolean {
   return z.object({ mode: z.literal('url') }).safeParse(params).success
 }
 
-type AcpChatCapabilities = Pick<ClientCapabilities, 'elicitation' | '_meta'>
+type AcpChatCapabilities = Pick<ClientCapabilities, 'elicitation' | '_meta' | 'session'>
 
+/** 聊天连接共享的 URL 授权能力；压缩能力由各 dialect 显式声明。 */
 export function withAcpUrlElicitation(capabilities?: AcpChatCapabilities): AcpChatCapabilities {
   return { ...capabilities, elicitation: { ...capabilities?.elicitation, url: {} } }
 }

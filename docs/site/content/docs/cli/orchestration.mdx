@@ -50,7 +50,14 @@ A project chat whose team is configured coordinates work through `orca orchestra
 
 The complete operation formats, parallel dependency rules, conversation reuse, and failure recovery are bundled with the CLI and work offline in any workspace: `orca skills get orchestration --reference references/team-orchestration.md`.
 
-If a team coordinator's provider confirms a context compaction (currently Codex and Claude), Orca restores one short coordinator-role reminder on the next eligible person message in that chat, then records a durable receipt so later turns do not repeat it. Mailbox wakes, commands, and non-text messages neither carry nor consume it. Other providers are not inferred from requested compactions, and Orca never automatically runs `inspect` or changes scheduling.
+If a team coordinator's provider confirms a context compaction, Orca restores one short coordinator-role reminder on the next eligible person message in that chat, then records a durable receipt so later turns do not repeat it. The receipt remembers the latest journal and automatic signals separately: temporary unavailability of one source does not repeat an earlier reminder, old journal entries do not hide newer automatic compactions, and the same compaction ID from both sources is delivered once. The confirmed sources differ by provider:
+
+- **Codex and Claude** — their structured completion state, as before.
+- **DSH** — after the team binding is checked, Orca reads the latest successful compaction from the current DSH v4 session log for releases that do not emit ACP compaction updates; this file path is verified against controlled v4 logs. When a DSH build also reports a completed ACP compaction update, both sources resolve to the same compaction ID. Inherited seed history and signals before a context clear are ignored.
+- **Antigravity** — for local (non-WSL) sessions, after the team binding is checked, Orca reads the latest automatic CHECKPOINT from the Antigravity transcript and filters manual `/compact` entries; a successful manual `/compact` still uses the journal command-outcome path. The explicit completed `compaction_update` path is also wired, but has not been verified against a live automatic agy report.
+- **ZCode** — only a confirmed completed standard `compaction_update`, once its dialect declares the explicit compaction capability, counts; in-progress, cancelled, and failed reports do not. Its native connection and registration are wired separately.
+
+Start, cancel, failure, skipped, usage-drop, or ordinary model-text signals are not completion. Mailbox wakes, commands, and non-text messages neither carry nor consume the reminder. Other providers are not inferred from requested compactions, and Orca never automatically runs `inspect` or changes scheduling.
 
 Task IDs printed in terminals, such as `task_...`, are clickable links. Clicking one asks the Orca runtime for the task's current dispatch and focuses the assigned terminal, including when the task lives in a remote or SSH runtime.
 

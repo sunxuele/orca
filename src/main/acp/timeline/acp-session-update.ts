@@ -16,6 +16,7 @@ import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
+import { acpCompactionCompletionEvent } from '../turns/acp-compaction-turn'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
 function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect): boolean {
@@ -156,6 +157,10 @@ export function acpSessionUpdate(
       ...(turn === undefined ? {} : { turn }),
       ...(context.scope ? { scope: context.scope } : {})
     }
+  }
+  const compaction = acpCompactionCompletionEvent(update, context.dialect, turn, join.join)
+  if (compaction) {
+    return [compaction]
   }
   const retry = context.failures.retry(update, turn, at, join.join)
   if (retry) {

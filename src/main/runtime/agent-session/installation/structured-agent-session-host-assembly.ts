@@ -1,6 +1,8 @@
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
 import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
+import { readAntigravityTeamCompactionId } from '../../../antigravity/antigravity-team-compaction'
+import { readDshTeamCompactionId } from '../../../dsh/dsh-team-compaction'
 import { readTurnEndedItems } from '../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { withTeamCoordinatorCompactionReminder } from '../../../native-chat/agent-session-wire/structured-agent-session-team-compaction-reminder'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
@@ -89,7 +91,9 @@ export async function installOnJournal(
         readCompactionItemId: async (sessionId) =>
           host ? (await host.journalReads(sessionId)).latestCompactionItemId() : null,
         readTeamSessionBinding: deps.readTeamSessionBinding,
-        readRecord: (sessionId) => store.getRecord(sessionId)
+        readRecord: (sessionId) => store.getRecord(sessionId),
+        readDshCompactionId: readDshTeamCompactionId,
+        readAntigravityCompactionId: readAntigravityTeamCompactionId
       })
     : deps.turnContext
   host = new StructuredAgentSessionHost({
