@@ -26,6 +26,7 @@ type TeamTasksBoardProps = {
   loading: boolean
   error: boolean
   onRefresh: () => void
+  runtimeSelector?: string
   onOpenSession?: (args: TeamDashboardRevealArgs) => void
   query?: string
   /** Clears the externally owned search text, so the no-match state's clear action recovers fully. */
@@ -47,6 +48,7 @@ export function TeamTasksBoard({
   loading,
   error,
   onRefresh,
+  runtimeSelector,
   onOpenSession,
   query,
   onClearQuery,
@@ -174,6 +176,7 @@ export function TeamTasksBoard({
                   group={group}
                   repoIcon={repoIconsByRepoId?.[repoId] ?? null}
                   workspaceById={workspaceById}
+                  runtimeSelector={runtimeSelector}
                   onOpenSession={onOpenSession}
                 />
               )

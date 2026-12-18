@@ -4,14 +4,15 @@ import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-tea
 import {
   TeamDashboardPlanState,
   type TeamDashboardPlan,
-  type TeamDashboardProgress
+  type TeamDashboardProgress,
+  type TeamStepHistoryEntry
 } from '../../../../shared/orchestration/team-dashboard-plans'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { readTeamPlans, type TeamPlan } from './team-store'
+import { TeamPlanState, installTeamStore, readTeamPlans, type TeamPlan } from './team-store'
 
 const latestEvent = z.object({
   plan_id: z.string(),
@@ -40,6 +41,66 @@ export function readTeamDashboardPlans(db: OrchestrationDb): TeamDashboardPlan[]
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
         left.planId.localeCompare(right.planId)
     )
+}
+
+type TeamPlanReview = NonNullable<TeamPlan['steps'][number]['review']>
+
+/** 按计划步骤只读投影旧到新的历史轮次（含当前轮）；旧记录缺失的字段不推断、不伪造。 */
+export function readTeamStepHistory(
+  db: OrchestrationDb,
+  planId: string,
+  stepKey: string
+): TeamStepHistoryEntry[] {
+  const plan = readTeamPlan(db, planId)
+  const step = plan?.steps.find((row) => row.key === stepKey)
+  if (!step) {
+    return []
+  }
+  const entries: TeamStepHistoryEntry[] = step.history.map((entry, index) => ({
+    taskId: entry.taskId,
+    attempt: entry.attempt ?? Math.max(1, step.attempt - (step.history.length - index)),
+    status: entry.status,
+    assignedAt: entry.assignedAt ?? null,
+    reportedAt: entry.reportedAt ?? null,
+    reviewedAt: entry.reviewedAt ?? null,
+    report: entry.report ?? null,
+    // 旧版审核没有 reviewedAt，无法确认归属轮次，不填充到历史项。
+    review: entry.reviewedAt ? (entry.review ?? null) : null,
+    error: entry.error ?? null
+  }))
+  entries.push({
+    taskId: step.taskId,
+    attempt: step.attempt,
+    status: step.status,
+    assignedAt: step.assignedAt ?? null,
+    reportedAt: step.reportedAt ?? null,
+    reviewedAt: step.reviewedAt ?? null,
+    report: step.report ?? null,
+    review: currentStepReview(step),
+    error: step.error ?? null
+  })
+  return entries
+}
+
+/** 旧版重跑/返工后残留的 review 没有 reviewedAt；只信任带时间的新审核或已接受轮的 accept。 */
+function currentStepReview(step: TeamPlan['steps'][number]): TeamPlanReview | null {
+  if (!step.review) {
+    return null
+  }
+  if (step.reviewedAt) {
+    return step.review
+  }
+  return step.status === 'accepted' && step.review.decision === 'accept' ? step.review : null
+}
+
+/** 历史按需读取只查单条计划，复用现有表安装与计划校验。 */
+function readTeamPlan(db: OrchestrationDb, planId: string): TeamPlan | undefined {
+  installTeamStore(db)
+  const row = z
+    .object({ state: z.unknown() })
+    .optional()
+    .parse(db.db.prepare('SELECT state FROM team_plans WHERE id = ?').get(planId))
+  return typeof row?.state === 'string' ? TeamPlanState.parse(JSON.parse(row.state)) : undefined
 }
 
 function projectPlan(
@@ -78,6 +139,7 @@ function projectPlan(
     },
     steps: plan.steps.map((step) => {
       const role = workerRole(plan.team, step.memberId)
+      const review = currentStepReview(step)
       return {
         key: step.key,
         memberId: step.memberId,
@@ -94,8 +156,8 @@ function projectPlan(
         workerSessionId: workerSessions.get(step.taskId) ?? null,
         reportSummary: step.report?.summary ?? null,
         error: step.error ?? null,
-        reviewDecision: step.review?.decision ?? null,
-        reviewReason: step.review?.reason ?? null
+        reviewDecision: review?.decision ?? null,
+        reviewReason: review?.reason ?? null
       }
     })
   })

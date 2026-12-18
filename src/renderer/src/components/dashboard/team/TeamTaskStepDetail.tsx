@@ -7,20 +7,27 @@ import type {
   TeamDashboardStep
 } from '../../../../../shared/orchestration/team-dashboard-plans'
 import { teamTaskModelEffortLabel } from './team-task-model-label'
+import { TeamTaskStepHistory } from './TeamTaskStepHistory'
 import { TeamTaskStepStatusBadge } from './TeamTaskStatusBadge'
 
 type TeamTaskStepDetailProps = {
+  planId: string
+  revision: number
   step: TeamDashboardStep
   worktreeId: string
   openSessionLabel: string
+  runtimeSelector?: string
   onClose: () => void
   onOpenSession?: (args: TeamDashboardRevealArgs) => void
 }
 
 export function TeamTaskStepDetail({
+  planId,
+  revision,
   step,
   worktreeId,
   openSessionLabel,
+  runtimeSelector,
   onClose,
   onOpenSession
 }: TeamTaskStepDetailProps): React.JSX.Element {
@@ -46,7 +53,7 @@ export function TeamTaskStepDetail({
             ) : null}
             {step.attempt > 1 ? (
               <Badge variant="referenceLabel">
-                {t('dashboardPopout.teamTasks.card.reworkAttempt', 'Rework · attempt {{count}}', {
+                {t('dashboardPopout.teamTasks.card.round', 'Round {{count}}', {
                   count: step.attempt
                 })}
               </Badge>
@@ -121,6 +128,14 @@ export function TeamTaskStepDetail({
           </p>
         ) : null}
       </dl>
+
+      <TeamTaskStepHistory
+        planId={planId}
+        stepKey={step.key}
+        revision={revision}
+        step={step}
+        runtimeSelector={runtimeSelector}
+      />
 
       {canOpen ? (
         <div className="mt-2 flex justify-end">

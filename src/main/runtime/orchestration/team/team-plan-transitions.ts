@@ -84,6 +84,7 @@ function createStepTask(
   reworkReason?: string
 ) {
   registerTeamTask(db, step.taskId, plan.id)
+  step.assignedAt = new Date().toISOString()
   const member = plan.team.workers.find((row) => row.id === step.memberId)!
   const dependencies = step.dependsOn.map((key) => ({
     key,
@@ -175,6 +176,7 @@ export function changeTeamPlan(
   }
   if (operation.operation === 'review') {
     step.review = { decision: operation.decision, reason: operation.reason }
+    step.reviewedAt = new Date().toISOString()
   }
   if (operation.operation === 'review' && operation.decision === 'accept') {
     if (step.report?.outcome !== 'succeeded') {
@@ -222,12 +224,27 @@ function resetTeamSteps(db: OrchestrationDb, plan: TeamPlan, key: string, rework
     const previous = step.taskId
     // The replaced attempt's unread/queued wake must not be reviewed again after recovery.
     retireTeamWakeForAttemptsInTransaction(db, plan.id, [previous])
-    step.history.push({ taskId: previous, status: step.status, report: step.report })
+    step.history.push({
+      taskId: previous,
+      status: step.status,
+      attempt: step.attempt,
+      ...(step.report ? { report: step.report } : {}),
+      ...(step.error ? { error: step.error } : {}),
+      ...(step.review ? { review: step.review } : {}),
+      ...(step.assignedAt ? { assignedAt: step.assignedAt } : {}),
+      ...(step.reportedAt ? { reportedAt: step.reportedAt } : {}),
+      ...(step.reviewedAt ? { reviewedAt: step.reviewedAt } : {})
+    })
     step.taskId = generateId('task')
     step.attempt += 1
     step.status = 'pending'
     delete step.report
     delete step.error
+    // 上轮审核随历史归档，新一轮不继承；返工原因仍经新任务 spec 传给执行方。
+    delete step.review
+    delete step.assignedAt
+    delete step.reportedAt
+    delete step.reviewedAt
     // A same-plan dependency will be accepted again; select its new attempt at scheduling.
     if (step.reusePlanId === plan.id) {
       delete step.reuseDispatchId

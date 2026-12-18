@@ -43,7 +43,8 @@ export const TeamOperation = z.discriminatedUnion('operation', [
   z.strictObject({
     operation: z.literal('inspect'),
     planId: z.string().optional(),
-    view: z.literal('summary').optional()
+    /** summary 仅返回进度；full 返回含历史与审核的完整计划，指定 planId 时默认只返回审核所需字段。 */
+    view: z.enum(['summary', 'full']).optional()
   }),
   z.strictObject({
     operation: z.literal('report'),

@@ -14,6 +14,7 @@ type TeamCoordinatorGroupCardProps = {
   group: TeamCoordinatorGroup
   repoIcon?: RepoIcon | null
   workspaceById: ReadonlyMap<string, TeamBoardWorkspaceInfo>
+  runtimeSelector?: string
   onOpenSession?: (args: TeamDashboardRevealArgs) => void
 }
 
@@ -21,6 +22,7 @@ export function TeamCoordinatorGroupCard({
   group,
   repoIcon,
   workspaceById,
+  runtimeSelector,
   onOpenSession
 }: TeamCoordinatorGroupCardProps): React.JSX.Element {
   const t = useTranslate()
@@ -126,6 +128,7 @@ export function TeamCoordinatorGroupCard({
             key={plan.planId}
             plan={plan}
             workspace={workspaceById.get(plan.workspaceId) ?? group.workspace}
+            runtimeSelector={runtimeSelector}
             onOpenSession={onOpenSession}
           />
         ))}

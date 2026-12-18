@@ -1,6 +1,26 @@
 // Zod-free team shapes for the orchestration DB worker; team-store.ts validates writes/reads on main.
 import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
 
+export type TeamStepReport = {
+  outcome: 'succeeded' | 'failed'
+  summary: string
+  artifacts: { path: string; description: string }[]
+}
+
+export type TeamStepReview = { decision: 'accept' | 'rework'; reason: string }
+
+export type TeamStepHistoryEntry = {
+  taskId: string
+  status: string
+  attempt?: number
+  report?: TeamStepReport
+  error?: string
+  review?: TeamStepReview
+  assignedAt?: string
+  reportedAt?: string
+  reviewedAt?: string
+}
+
 export type TeamPlanStep = {
   key: string
   memberId: string
@@ -14,14 +34,13 @@ export type TeamPlanStep = {
   taskId: string
   attempt: number
   status: 'pending' | 'running' | 'awaitingReview' | 'accepted' | 'failed'
-  report?: {
-    outcome: 'succeeded' | 'failed'
-    summary: string
-    artifacts: { path: string; description: string }[]
-  }
+  report?: TeamStepReport
   error?: string
-  history: { taskId: string; status: string; report?: unknown }[]
-  review?: { decision: 'accept' | 'rework'; reason: string }
+  history: TeamStepHistoryEntry[]
+  review?: TeamStepReview
+  assignedAt?: string
+  reportedAt?: string
+  reviewedAt?: string
 }
 
 export type TeamPlan = {

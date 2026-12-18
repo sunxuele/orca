@@ -59,6 +59,7 @@ export const DASHBOARD_POPOUT_IPC_CHANNELS = [
   'dashboard:requestSnapshot',
   'dashboard:getPopoutOpen',
   'dashboard:listTeamPlans',
+  'dashboard:getTeamStepHistory',
   'dashboardPopout:revealAgent',
   'dashboardPopout:revealTeamSession',
   'dashboardPopout:ackAgent'

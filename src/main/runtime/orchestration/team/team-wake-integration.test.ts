@@ -277,13 +277,47 @@ it('projects ordinary plan progress without mail, then wakes the idle coordinato
     { runtime, orchestrationCaller: coordinatorCaller() }
   )
   const awaiting = readTeamPlans(db, COORDINATOR).find((row) => row.id === plan.id)!
-  expect(inspected).toMatchObject({ plans: [awaiting] })
+  expect(inspected).toMatchObject({
+    plans: [
+      {
+        id: awaiting.id,
+        revision: awaiting.revision,
+        team,
+        objective: 'ship it',
+        steps: [
+          {
+            key: 'build',
+            memberId,
+            execution: 'fresh',
+            objective: 'build it',
+            acceptance: ['built'],
+            dependsOn: [],
+            taskId: awaiting.steps[0]!.taskId,
+            attempt: 1,
+            status: 'awaitingReview',
+            report: {
+              outcome: 'succeeded',
+              summary: 'built and verified',
+              artifacts: [{ path: 'dist/app.js', description: 'bundle output' }]
+            }
+          }
+        ]
+      }
+    ]
+  })
+  expect(inspected).not.toHaveProperty('plans.0.steps.0.history')
+  expect(inspected).not.toHaveProperty('plans.0.steps.0.review')
   expect(awaiting.steps[0]?.status).toBe('awaitingReview')
   expect(awaiting.steps[0]?.report).toEqual({
     outcome: 'succeeded',
     summary: 'built and verified',
     artifacts: [{ path: 'dist/app.js', description: 'bundle output' }]
   })
+  const full = await callTeam(
+    { operation: 'inspect', planId: plan.id, view: 'full' },
+    { runtime, orchestrationCaller: coordinatorCaller() }
+  )
+  expect(full).toMatchObject({ plans: [awaiting] })
   await callTeam(
     {
       operation: 'review',

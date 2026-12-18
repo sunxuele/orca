@@ -27,7 +27,7 @@ import type { OrchestrationSessionCaller } from '../addressing/orchestration-cal
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { requirePlanTeam } from './team-session-binding'
 import { teamConversations } from './team-conversation'
-import { summarizeTeamPlan } from './team-inspect-summary'
+import { projectTeamPlanForReview, summarizeTeamPlan } from './team-inspect-summary'
 
 export type TeamInspectResult = {
   plans: TeamPlan[]
@@ -112,9 +112,13 @@ export async function executeTeamOperation(
       conversations: teamConversations(db, owned),
       ...(team ? { team } : {})
     }
-    return operation.view === 'summary'
-      ? { ...result, plans: current.map(summarizeTeamPlan) }
-      : result
+    if (operation.view === 'summary') {
+      return { ...result, plans: current.map(summarizeTeamPlan) }
+    }
+    // 指定 planId 默认返回精简审核视图；显式 view full 或无 planId 保留完整计划。
+    return operation.view === 'full' || !operation.planId
+      ? result
+      : { ...result, plans: current.map(projectTeamPlanForReview) }
   }
   const fingerprint = JSON.stringify(operation)
   const replay = replayTeamRequest(db, operation.requestId, caller.sessionId, fingerprint)

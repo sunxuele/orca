@@ -24,12 +24,14 @@ import { TeamTaskStepDetail } from './TeamTaskStepDetail'
 type TeamTaskFlowSectionProps = {
   plan: TeamDashboardPlan
   workspace?: TeamBoardWorkspaceInfo
+  runtimeSelector?: string
   onOpenSession?: (args: TeamDashboardRevealArgs) => void
 }
 
 export function TeamTaskFlowSection({
   plan,
   workspace,
+  runtimeSelector,
   onOpenSession
 }: TeamTaskFlowSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -124,9 +126,13 @@ export function TeamTaskFlowSection({
 
             {selectedStep ? (
               <TeamTaskStepDetail
+                key={selectedStep.key}
+                planId={plan.planId}
+                revision={plan.revision}
                 step={selectedStep}
                 worktreeId={worktreeId}
                 openSessionLabel={openSessionLabel}
+                runtimeSelector={runtimeSelector}
                 onClose={() => setSelectedStepKey(null)}
                 onOpenSession={onOpenSession}
               />
@@ -243,7 +249,7 @@ function StepFlowNodeCard({
           <TeamTaskStepStatusBadge status={step.status} />
           {step.attempt > 1 ? (
             <Badge variant="referenceLabel">
-              {t('dashboardPopout.teamTasks.card.reworkAttempt', 'Rework · attempt {{count}}', {
+              {t('dashboardPopout.teamTasks.card.round', 'Round {{count}}', {
                 count: step.attempt
               })}
             </Badge>

@@ -6,11 +6,13 @@ import type {
 } from '../../../shared/agent-status/presentation/dashboard-snapshot'
 import {
   TeamDashboardPlanState,
+  TeamStepHistoryEntryState,
   type TeamDashboardPlan,
-  type TeamDashboardRevealArgs
+  type TeamDashboardRevealArgs,
+  type TeamStepHistoryEntry
 } from '../../../shared/orchestration/team-dashboard-plans'
 import { RuntimeRpcEnvelopeSchema } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { DashboardTeamPlanListArgs } from './dashboard-api'
+import type { DashboardTeamPlanListArgs, DashboardTeamStepHistoryArgs } from './dashboard-api'
 import type { PreloadApi } from '../../api-types'
 
 function runtimeRpcResult(response: unknown): unknown {
@@ -37,6 +39,23 @@ async function listTeamPlans(
       )
     : await ipcRenderer.invoke('dashboard:listTeamPlans')
   return z.array(TeamDashboardPlanState).parse(result)
+}
+
+async function getTeamStepHistory(
+  args: DashboardTeamStepHistoryArgs
+): Promise<TeamStepHistoryEntry[]> {
+  const request = { planId: args.planId, stepKey: args.stepKey }
+  const result = args.runtimeSelector
+    ? runtimeRpcResult(
+        await ipcRenderer.invoke('runtimeEnvironments:call', {
+          selector: args.runtimeSelector,
+          method: 'orchestration.teamStepHistory',
+          params: request,
+          background: true
+        })
+      )
+    : await ipcRenderer.invoke('dashboard:getTeamStepHistory', request)
+  return z.array(TeamStepHistoryEntryState).parse(result)
 }
 
 export const dashboardApi = {
@@ -78,6 +97,7 @@ export const dashboardApi = {
     return () => ipcRenderer.removeListener('dashboard:snapshot', listener)
   },
   listTeamPlans,
+  getTeamStepHistory,
   onRevealTeamSession: (callback: (args: TeamDashboardRevealArgs) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, args: TeamDashboardRevealArgs): void =>
       callback(args)

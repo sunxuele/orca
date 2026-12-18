@@ -4,7 +4,9 @@ import type {
 } from '../../../shared/agent-status/presentation/dashboard-snapshot'
 import type {
   TeamDashboardPlan,
-  TeamDashboardRevealArgs
+  TeamDashboardRevealArgs,
+  TeamStepHistoryEntry,
+  TeamStepHistoryRequest
 } from '../../../shared/orchestration/team-dashboard-plans'
 import type {
   TerminalPreviewConnectResult,
@@ -12,6 +14,11 @@ import type {
 } from '../../../shared/terminal/replay/terminal-preview'
 
 export type DashboardTeamPlanListArgs = {
+  /** A paired host selector; omitted means this machine's runtime. */
+  runtimeSelector?: string
+}
+
+export type DashboardTeamStepHistoryArgs = TeamStepHistoryRequest & {
   /** A paired host selector; omitted means this machine's runtime. */
   runtimeSelector?: string
 }
@@ -28,6 +35,7 @@ export type DashboardApi = {
   requestSnapshot: () => Promise<void>
   onSnapshot: (callback: (snapshot: DashboardSnapshot) => void) => () => void
   listTeamPlans: (args?: DashboardTeamPlanListArgs) => Promise<TeamDashboardPlan[]>
+  getTeamStepHistory: (args: DashboardTeamStepHistoryArgs) => Promise<TeamStepHistoryEntry[]>
   onRevealTeamSession: (callback: (args: TeamDashboardRevealArgs) => void) => () => void
   revealAgent: (args: DashboardRevealAgentArgs) => Promise<void>
   revealTeamSession: (args: TeamDashboardRevealArgs) => Promise<void>

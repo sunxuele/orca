@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const TEAM_DASHBOARD_PLAN_STATUSES = ['active', 'completed', 'cancelled'] as const
 export const TEAM_DASHBOARD_STEP_STATUSES = [
@@ -78,3 +79,42 @@ export type TeamDashboardRevealArgs = {
   worktreeId: string
   sessionId: string
 }
+
+/** 面板按计划步骤查看历史时使用的只读请求参数。 */
+export const TeamStepHistoryRequestState = lazyZodSchema(() =>
+  z.object({
+    planId: z.string().min(1),
+    stepKey: z.string().min(1)
+  })
+)
+export type TeamStepHistoryRequest = z.infer<typeof TeamStepHistoryRequestState>
+
+const TeamStepHistoryReportState = lazyZodSchema(() =>
+  z.object({
+    outcome: z.enum(['succeeded', 'failed']),
+    summary: z.string(),
+    artifacts: z.array(z.object({ path: z.string(), description: z.string() }))
+  })
+)
+const TeamStepHistoryReviewState = lazyZodSchema(() =>
+  z.object({
+    decision: z.enum(['accept', 'rework']),
+    reason: z.string()
+  })
+)
+
+/** 一轮步骤执行的只读投影，旧记录缺失的审核和时间保持 null。 */
+export const TeamStepHistoryEntryState = lazyZodSchema(() =>
+  z.object({
+    taskId: z.string(),
+    attempt: z.number().int().nonnegative(),
+    status: z.string(),
+    assignedAt: nullableText,
+    reportedAt: nullableText,
+    reviewedAt: nullableText,
+    report: TeamStepHistoryReportState.nullable(),
+    review: TeamStepHistoryReviewState.nullable(),
+    error: nullableText
+  })
+)
+export type TeamStepHistoryEntry = z.infer<typeof TeamStepHistoryEntryState>

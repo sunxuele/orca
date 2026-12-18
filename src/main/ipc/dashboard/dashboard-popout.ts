@@ -4,9 +4,16 @@ import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { DashboardSnapshot } from '../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { TeamDashboardPlan } from '../../../shared/orchestration/team-dashboard-plans'
+import {
+  TeamStepHistoryRequestState,
+  type TeamDashboardPlan,
+  type TeamStepHistoryEntry
+} from '../../../shared/orchestration/team-dashboard-plans'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readTeamDashboardPlans } from '../../runtime/orchestration/team/team-dashboard-plans'
+import {
+  readTeamDashboardPlans,
+  readTeamStepHistory
+} from '../../runtime/orchestration/team/team-dashboard-plans'
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
@@ -44,6 +51,7 @@ export function registerDashboardPopoutHandlers(
     ipcMain.removeHandler('dashboard:requestSnapshot')
     ipcMain.removeHandler('dashboard:getPopoutOpen')
     ipcMain.removeHandler('dashboard:listTeamPlans')
+    ipcMain.removeHandler('dashboard:getTeamStepHistory')
     ipcMain.removeHandler('dashboardPopout:revealAgent')
     ipcMain.removeHandler('dashboardPopout:revealTeamSession')
     ipcMain.removeHandler('dashboardPopout:ackAgent')
@@ -117,6 +125,22 @@ export function registerDashboardPopoutHandlers(
       return []
     }
     return readTeamDashboardPlans(runtime.getOrchestrationDb())
+  })
+
+  // 历史按需读取：只投影指定步骤，不随列表下发，也不走 Agent/聊天通道。
+  ipc.handle('dashboard:getTeamStepHistory', (event, args: unknown): TeamStepHistoryEntry[] => {
+    if (!isTrustedUIRenderer(event.sender) && !isDashboardPopoutRenderer(event.sender)) {
+      return []
+    }
+    const request = TeamStepHistoryRequestState.safeParse(args)
+    if (!request.success) {
+      return []
+    }
+    return readTeamStepHistory(
+      runtime.getOrchestrationDb(),
+      request.data.planId,
+      request.data.stepKey
+    )
   })
 
   // Acknowledge in the main store so popout views also mute sidebar rows.

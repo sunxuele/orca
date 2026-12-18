@@ -6,7 +6,11 @@ import {
 import { readActingSessionRecord } from '../../orchestration/callers/orchestration-session-caller'
 import { resolveOrcaSessionParty } from '../../../orchestration/addressing/orchestration-party'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
-import { readTeamDashboardPlans } from '../../../orchestration/team/team-dashboard-plans'
+import {
+  readTeamDashboardPlans,
+  readTeamStepHistory
+} from '../../../orchestration/team/team-dashboard-plans'
+import { TeamStepHistoryRequestState } from '../../../../../shared/orchestration/team-dashboard-plans'
 
 export const ORCHESTRATION_TEAM_METHODS = [
   defineOrchestrationMethod({
@@ -16,6 +20,15 @@ export const ORCHESTRATION_TEAM_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     params: null,
     handler: (_params, { runtime }) => readTeamDashboardPlans(runtime.getOrchestrationDb())
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.teamStepHistory',
+    permission: 'workspace',
+    share: 'not-shared',
+    access: { kind: 'reads', targets: {}, collection: true },
+    params: TeamStepHistoryRequestState,
+    handler: (params, { runtime }) =>
+      readTeamStepHistory(runtime.getOrchestrationDb(), params.planId, params.stepKey)
   }),
   defineOrchestrationMethod({
     name: 'orchestration.team',

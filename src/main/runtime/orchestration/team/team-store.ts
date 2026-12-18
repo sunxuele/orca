@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { orchestrationDbWorker } from '../db/reader-worker/orchestration-reader-client'
 import { repoAgentTeamSchema } from '../../../../shared/repository/repo-agent-team'
@@ -20,47 +21,74 @@ export {
   rememberTeamRequest
 } from './team-store-db'
 
-export const TeamPlanState = z.object({
-  id: z.string(),
-  sessionId: z.string(),
-  workspaceId: z.string(),
-  runId: z.string(),
-  objective: z.string(),
-  revision: z.number(),
-  status: z.enum(['active', 'completed', 'cancelled']),
-  summary: z.string().optional(),
-  team: repoAgentTeamSchema,
-  steps: z.array(
-    z.object({
-      key: z.string(),
-      memberId: z.string(),
-      /** A new plan stores fresh; rerun/rework may keep auto to prefer this step's prior session. */
-      execution: z.enum(['auto', 'fresh', 'reuse']).default('auto'),
-      /** Explicit source relation; both are present when reuse crosses plans or steps. */
-      reusePlanId: z.string().optional(),
-      reuseStepKey: z.string().optional(),
-      reuseDispatchId: z.string().optional(),
-      objective: z.string(),
-      acceptance: z.array(z.string()),
-      dependsOn: z.array(z.string()),
-      taskId: z.string(),
-      attempt: z.number(),
-      status: z.enum(['pending', 'running', 'awaitingReview', 'accepted', 'failed']),
-      report: z
-        .object({
-          outcome: z.enum(['succeeded', 'failed']),
-          summary: z.string(),
-          artifacts: z.array(z.object({ path: z.string(), description: z.string() }))
-        })
-        .optional(),
-      error: z.string().optional(),
-      history: z.array(
-        z.object({ taskId: z.string(), status: z.string(), report: z.unknown().optional() })
-      ),
-      review: z.object({ decision: z.enum(['accept', 'rework']), reason: z.string() }).optional()
-    })
-  )
-})
+const TeamStepReportState = lazyZodSchema(() =>
+  z.object({
+    outcome: z.enum(['succeeded', 'failed']),
+    summary: z.string(),
+    artifacts: z.array(z.object({ path: z.string(), description: z.string() }))
+  })
+)
+
+const TeamStepReviewState = lazyZodSchema(() =>
+  z.object({
+    decision: z.enum(['accept', 'rework']),
+    reason: z.string()
+  })
+)
+
+/** 旧存档缺少新增时间与审核字段时仍可读取。 */
+const TeamStepHistoryState = lazyZodSchema(() =>
+  z.object({
+    taskId: z.string(),
+    status: z.string(),
+    attempt: z.number().optional(),
+    report: TeamStepReportState.optional(),
+    error: z.string().optional(),
+    review: TeamStepReviewState.optional(),
+    assignedAt: z.string().optional(),
+    reportedAt: z.string().optional(),
+    reviewedAt: z.string().optional()
+  })
+)
+
+export const TeamPlanState = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    workspaceId: z.string(),
+    runId: z.string(),
+    objective: z.string(),
+    revision: z.number(),
+    status: z.enum(['active', 'completed', 'cancelled']),
+    summary: z.string().optional(),
+    team: repoAgentTeamSchema,
+    steps: z.array(
+      z.object({
+        key: z.string(),
+        memberId: z.string(),
+        /** A new plan stores fresh; rerun/rework may keep auto to prefer this step's prior session. */
+        execution: z.enum(['auto', 'fresh', 'reuse']).default('auto'),
+        /** Explicit source relation; both are present when reuse crosses plans or steps. */
+        reusePlanId: z.string().optional(),
+        reuseStepKey: z.string().optional(),
+        reuseDispatchId: z.string().optional(),
+        objective: z.string(),
+        acceptance: z.array(z.string()),
+        dependsOn: z.array(z.string()),
+        taskId: z.string(),
+        attempt: z.number(),
+        status: z.enum(['pending', 'running', 'awaitingReview', 'accepted', 'failed']),
+        report: TeamStepReportState.optional(),
+        error: z.string().optional(),
+        history: z.array(TeamStepHistoryState).default([]),
+        review: TeamStepReviewState.optional(),
+        assignedAt: z.string().optional(),
+        reportedAt: z.string().optional(),
+        reviewedAt: z.string().optional()
+      })
+    )
+  })
+)
 
 export const TeamSessionBindingState = z.object({
   sessionId: z.string(),

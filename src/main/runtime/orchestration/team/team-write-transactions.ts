@@ -60,6 +60,7 @@ export function runTeamReportInWorker(
     summary: operation.summary,
     artifacts: operation.artifacts
   }
+  step.reportedAt = new Date().toISOString()
   step.status = 'awaitingReview'
   const recipient = `run:${plan.runId}`
   const wakeKind = operation.outcome === 'failed' ? 'failed' : 'review'

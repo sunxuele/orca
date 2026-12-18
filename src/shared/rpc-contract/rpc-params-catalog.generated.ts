@@ -69,6 +69,7 @@ import {
   WorkerApprovalsUnsubscribeParams
 } from '../orchestration/orchestration-crew'
 import { PeerRunCancelParams } from '../orchestration/remote-owned-wire'
+import { TeamStepHistoryRequestState } from '../orchestration/team-dashboard-plans'
 import {
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
@@ -2224,6 +2225,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.team': TeamCallParams,
   'orchestration.teamPlans': null,
   'orchestration.teamRerun': TeamRerunParams,
+  'orchestration.teamStepHistory': TeamStepHistoryRequestState,
   'orchestration.workerAbandon': WorkerDispatchParams,
   'orchestration.workerApprovalsSubscribe': WorkerApprovalsSubscribeParams,
   'orchestration.workerApprovalsUnsubscribe': WorkerApprovalsUnsubscribeParams,
