@@ -40,7 +40,11 @@ export const TeamOperation = z.discriminatedUnion('operation', [
     objective: text,
     steps: z.array(step).min(1).max(32)
   }),
-  z.strictObject({ operation: z.literal('inspect'), planId: z.string().optional() }),
+  z.strictObject({
+    operation: z.literal('inspect'),
+    planId: z.string().optional(),
+    view: z.literal('summary').optional()
+  }),
   z.strictObject({
     operation: z.literal('report'),
     requestId: z.uuid(),

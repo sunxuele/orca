@@ -27,6 +27,7 @@ import type { OrchestrationSessionCaller } from '../addressing/orchestration-cal
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { requirePlanTeam } from './team-session-binding'
 import { teamConversations } from './team-conversation'
+import { summarizeTeamPlan } from './team-inspect-summary'
 
 export type TeamInspectResult = {
   plans: TeamPlan[]
@@ -111,7 +112,9 @@ export async function executeTeamOperation(
       conversations: teamConversations(db, owned),
       ...(team ? { team } : {})
     }
-    return result
+    return operation.view === 'summary'
+      ? { ...result, plans: current.map(summarizeTeamPlan) }
+      : result
   }
   const fingerprint = JSON.stringify(operation)
   const replay = replayTeamRequest(db, operation.requestId, caller.sessionId, fingerprint)

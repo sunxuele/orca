@@ -80,10 +80,17 @@ Start every turn here. `inspect` reconciles lost workers, advances scheduling, a
 after it settled, so the returned revisions are current.
 
 ```json
-{ "operation": "inspect" }
+{ "operation": "inspect", "view": "summary" }
 ```
 
-Add `"planId": "<plan ID>"` to read one plan. The result contains:
+The summary returns each plan's `id`, `revision`, `status`, `team` and steps (`key`, `memberId`,
+`taskId`, `attempt`, `status`), plus the usual `conversations` and optional top-level `team`.
+It skips report bodies, errors, objectives, reviews and earlier attempts.
+
+For a step notification or review, use `{ "operation": "inspect", "planId": "<plan ID>" }`
+instead. Match the current step and attempt before acting. Notifications identify the work;
+the full `step.report` or `step.error` stays on the plan. Omitting both `planId` and `view`
+still returns all visible plans in full. The full result contains:
 
 - `plans`: each plan's `id`, `sessionId`, `workspaceId`, `runId`, `objective`, `revision`, `status`,
   `summary`, `team`, and `steps`. A step carries `key`, `memberId`, `execution`, `objective`,

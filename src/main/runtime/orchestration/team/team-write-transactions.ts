@@ -69,15 +69,8 @@ export function runTeamReportInWorker(
     from: caller.address,
     subject:
       wakeKind === 'failed' ? `Team step failed: ${step.key}` : `Team review required: ${step.key}`,
-    body:
-      wakeKind === 'failed'
-        ? `Team step ${step.key} reported failed: ${operation.summary}\nPlan ${plan.id} needs review/rework; inspect the current revision.`
-        : JSON.stringify({
-            planId: plan.id,
-            stepKey: step.key,
-            report: step.report,
-            next: 'Inspect current revision and review this structured report.'
-          }),
+    // 报告已保存在计划中，唤醒仅携带定位信息。
+    body: '',
     dispatchId: dispatch.id,
     ...(caller.paneKey ? { senderPaneKey: caller.paneKey } : {})
   } satisfies TeamWakeRequest

@@ -139,15 +139,22 @@ function startWorkerDispatch(plan: ReturnType<typeof createPlan>): string {
   return dispatch.id
 }
 
-function report(plan: ReturnType<typeof createPlan>) {
+function report(
+  plan: ReturnType<typeof createPlan>,
+  input: {
+    outcome?: 'succeeded' | 'failed'
+    summary?: string
+    artifacts?: { path: string; description: string }[]
+  } = {}
+) {
   return callTeam(
     {
       operation: 'report',
       requestId: randomUUID(),
       taskId: plan.steps[0]!.taskId,
-      outcome: 'succeeded',
-      summary: 'built and verified',
-      artifacts: []
+      outcome: input.outcome ?? 'succeeded',
+      summary: input.summary ?? 'built and verified',
+      artifacts: input.artifacts ?? []
     },
     { runtime, orchestrationCaller: workerCaller() }
   )
@@ -218,18 +225,30 @@ it('projects ordinary plan progress without mail, then wakes the idle coordinato
   expect(readTeamDashboardPlans(db).find((row) => row.planId === plan.id)?.progress.running).toBe(1)
   expect(db.getUnreadRunMailbox(plan.runId, 100)).toHaveLength(0)
 
-  await report(plan)
+  await report(plan, {
+    artifacts: [{ path: 'dist/app.js', description: 'bundle output' }]
+  })
   await eventually(() => expect(dispatchedReviewCalls()).toHaveLength(1))
   const reviewText = dispatchedText(dispatchedReviewCalls()[0])
   expect(reviewText).toContain('Team review required: build')
-  expect(reviewText).toContain('{"operation":"inspect"}')
+  expect(reviewText).toContain(`{"operation":"inspect","planId":"${plan.id}"}`)
   expect(reviewText).toContain('decision accept or rework')
+  expect(reviewText).not.toContain('built and verified')
+  expect(reviewText).not.toContain('dist/app.js')
   expect(reviewText).not.toContain('Status never wakes')
   expect(reviewText).not.toContain('[Reply:')
   const call = dispatchedReviewCalls()[0]![0]
   await rig.settleAccepted(call.clientMessageId, 'working')
   const messageId = teamWakeEventMessageId({ kind: 'review', taskId: plan.steps[0]!.taskId })
   await eventually(() => expect(db.getMessageById(messageId)?.read).toBe(1))
+  const wakeRow = db.getMessageById(messageId)!
+  expect(wakeRow.body).toBe('')
+  expect(JSON.parse(wakeRow.payload!)).toMatchObject({
+    teamPlanId: plan.id,
+    stepKey: 'build',
+    taskId: plan.steps[0]!.taskId,
+    kind: 'review'
+  })
 
   // Re-emitting the same attempt event reuses its row instead of enqueuing again.
   const persisted = readTeamPlans(db, COORDINATOR).find((row) => row.id === plan.id)!
@@ -244,13 +263,27 @@ it('projects ordinary plan progress without mail, then wakes the idle coordinato
   ).toBe(messageId)
   expect(db.getAllMessagesForHandle(`run:${plan.runId}`)).toHaveLength(1)
 
+  const overview = await callTeam(
+    { operation: 'inspect', view: 'summary' },
+    { runtime, orchestrationCaller: coordinatorCaller() }
+  )
+  expect(overview).toMatchObject({
+    plans: [{ id: plan.id, revision: persisted.revision, steps: [{ status: 'awaitingReview' }] }]
+  })
+  expect(overview).not.toHaveProperty('plans.0.steps.0.report')
+  expect(overview).not.toHaveProperty('plans.0.steps.0.history')
   const inspected = await callTeam(
-    { operation: 'inspect' },
+    { operation: 'inspect', planId: plan.id },
     { runtime, orchestrationCaller: coordinatorCaller() }
   )
   const awaiting = readTeamPlans(db, COORDINATOR).find((row) => row.id === plan.id)!
   expect(inspected).toMatchObject({ plans: [awaiting] })
   expect(awaiting.steps[0]?.status).toBe('awaitingReview')
+  expect(awaiting.steps[0]?.report).toEqual({
+    outcome: 'succeeded',
+    summary: 'built and verified',
+    artifacts: [{ path: 'dist/app.js', description: 'bundle output' }]
+  })
   await callTeam(
     {
       operation: 'review',
@@ -370,6 +403,36 @@ it('wakes an idle coordinator through the existing lost-worker report and does n
   expect(db.getUnreadRunMailbox(plan.runId, 100, ['escalation'])).toHaveLength(1)
 })
 
+async function failedWakeText() {
+  const findWake = () =>
+    rig.dispatch.mock.calls.find((call) => dispatchedText(call).includes('Team step failed: build'))
+  await eventually(() => expect(findWake()).toBeDefined())
+  return dispatchedText(findWake())
+}
+
+it('keeps worker-reported failure details available only on the plan', async () => {
+  const plan = createPlan()
+  startWorkerDispatch(plan)
+  await report(plan, { outcome: 'failed', summary: 'package build broke' })
+  expect(await failedWakeText()).not.toContain('package build broke')
+  const inspected = await callTeam(
+    { operation: 'inspect', planId: plan.id },
+    { runtime, orchestrationCaller: coordinatorCaller() }
+  )
+  expect(inspected).toMatchObject({
+    plans: [
+      {
+        steps: [
+          {
+            status: 'awaitingReview',
+            report: { outcome: 'failed', summary: 'package build broke' }
+          }
+        ]
+      }
+    ]
+  })
+})
+
 it('escalates a step that cannot start and wakes the coordinator', async () => {
   const plan = createPlan()
   vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
@@ -378,23 +441,21 @@ it('escalates a step that cannot start and wakes the coordinator', async () => {
   await callTeam({ operation: 'inspect' }, { runtime, orchestrationCaller: coordinatorCaller() })
   const failed = readTeamPlans(db, COORDINATOR).find((row) => row.id === plan.id)!
   expect(failed.steps[0]?.status).toBe('failed')
-  expect(db.getUnreadRunMailbox(plan.runId, 100, ['escalation'])).toMatchObject([
-    { subject: 'Team step failed: build', priority: 'high' }
-  ])
-  await eventually(() =>
-    expect(
-      rig.dispatch.mock.calls.some((call) =>
-        JSON.stringify(call[0]?.body ?? '').includes('Team step failed: build')
-      )
-    ).toBe(true)
+  expect(failed.steps[0]?.error).toBe(
+    'This member cannot start a structured chat on the project execution host'
   )
-  const failedText = dispatchedText(
-    rig.dispatch.mock.calls.find((call) =>
-      JSON.stringify(call[0]?.body ?? '').includes('Team step failed: build')
-    )
+  const mail = db.getUnreadRunMailbox(plan.runId, 100, ['escalation'])
+  expect(mail).toMatchObject([{ subject: 'Team step failed: build', priority: 'high', body: '' }])
+  expect(JSON.parse(mail[0]!.payload!)).toMatchObject({
+    teamPlanId: plan.id,
+    stepKey: 'build',
+    taskId: plan.steps[0]!.taskId,
+    kind: 'failed'
+  })
+  const failedText = await failedWakeText()
+  expect(failedText).not.toContain(
+    'This member cannot start a structured chat on the project execution host'
   )
-  expect(failedText).toContain('failed in plan')
-  expect(failedText).toContain('rerun the same step')
   expect(failedText).not.toContain('Status never wakes')
 })
 

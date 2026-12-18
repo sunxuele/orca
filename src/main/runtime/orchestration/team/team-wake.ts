@@ -93,16 +93,13 @@ export function notifyTeamWakes(runtime: WakeNotifier, notices: readonly TeamWak
 }
 
 /** A step that cannot continue: the run's coordinator must inspect and rerun it. */
-export function teamStepFailureWake(
-  plan: TeamPlan,
-  step: TeamPlan['steps'][number]
-): TeamWakeRequest {
+export function teamStepFailureWake(step: TeamPlan['steps'][number]): TeamWakeRequest {
   return {
     kind: 'failed',
     stepKey: step.key,
     from: 'orca',
     subject: `Team step failed: ${step.key}`,
-    body: `Team step ${step.key} failed: ${step.error ?? 'unknown error'}\nInspect plan ${plan.id}, then rerun the step.`
+    body: ''
   }
 }
 

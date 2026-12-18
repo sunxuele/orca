@@ -41,6 +41,8 @@ Completion authority comes from the active dispatch context. Worker completion m
 
 A project chat whose team is configured coordinates work through `orca orchestration team`. The same command creates plans and schedules members; `inspect` lists the plans and completed conversations visible to that coordinator.
 
+Use `{"operation":"inspect","view":"summary"}` to restore the roster, revisions, step status and reusable conversations without loading past reports. Team notifications identify the plan and step rather than repeating report text or errors. For review, use `{"operation":"inspect","planId":"<id>"}` to read that plan's reports, artifacts and errors. Plain `inspect` still returns the full plans.
+
 - A new plan step starts a **fresh** conversation. Omitting `execution`, or sending the legacy `"auto"`, never picks an earlier conversation.
 - To continue an accepted step from an earlier completed plan of the same coordinator session, set `"execution":"reuse"`, `"reusePlanId"`, and `"reuseStepKey"`; `"reuseDispatchId"` optionally pins one attempt of that step. A bare `reuseDispatchId` in a new plan is rejected.
 - A later step in the same new plan can predeclare reuse of a reachable dependency with `"execution":"reuse"` and only `"reuseStepKey"` (omitted `"reusePlanId"` means this plan). Plan creation validates only that relation: self-reference, a non-dependency, and a different member are rejected. Once the dependency is accepted, the first real dispatch selects that dependency's latest accepted attempt, pins its dispatch, and continues the same session.

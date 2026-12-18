@@ -183,11 +183,12 @@ function teamWakeActionNote(
   cliCommand: OrchestrationCliCommand,
   messageId: string | undefined
 ): string {
+  const inspect = `Run \`${cliCommand} orchestration team\` with {"operation":"inspect","planId":"${event.teamPlanId}"} for the current revision and step.report.`
   switch (event.kind) {
     case 'review':
-      return `[Orca: Team review required for step ${event.stepKey} in plan ${event.teamPlanId} (revision ${event.revision}). Run \`${cliCommand} orchestration team\` with {"operation":"inspect"} to read the current revision, then review the step with decision accept or rework and a concrete reason. Do not reply to this notice.]`
+      return `[Orca: ${inspect} If ${event.stepKey} is awaitingReview, review with decision accept or rework and a reason. Do not reply to this notice.]`
     case 'failed':
-      return `[Orca: Team step ${event.stepKey} failed in plan ${event.teamPlanId} (revision ${event.revision}). Inspect it, then rerun the same step with "execution":"fresh" when no worker is active. Do not reply to this notice.]`
+      return `[Orca: ${inspect} For ${event.stepKey}, review a failed report with rework and a reason if awaitingReview. Only if status is failed, inspect step.error and rerun the same step with "execution":"fresh" when no worker is active. Do not reply to this notice.]`
     case 'question':
       return `[Orca: A team worker asks about step ${event.stepKey} in plan ${event.teamPlanId}. Answer it with \`${cliCommand} orchestration reply --id ${messageId ?? '<message id>'} --body '...'\`.]`
   }

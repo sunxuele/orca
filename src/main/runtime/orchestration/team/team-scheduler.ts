@@ -32,7 +32,7 @@ export async function reconcileTeam(db: OrchestrationDb, plan: TeamPlan, notify?
     plan.status === 'active'
       ? failed
           .filter((step) => !teamFailureNoticeExists(db, plan, step.taskId))
-          .map((step) => teamStepFailureWake(plan, step))
+          .map(teamStepFailureWake)
       : []
   const notices = await writeTeamPlan(db, plan, 'reconcile', wakes)
   notifyTeamWakes(notify ?? { notifyMessageArrived: () => undefined }, notices)
@@ -106,9 +106,7 @@ export async function scheduleTeam(plan: TeamPlan, ctx: RpcContext): Promise<boo
       step.status = 'failed'
       step.error = error instanceof Error ? error.message : String(error)
       changed = true
-      const notices = await writeTeamPlan(db, plan, 'start-failed', [
-        teamStepFailureWake(plan, step)
-      ])
+      const notices = await writeTeamPlan(db, plan, 'start-failed', [teamStepFailureWake(step)])
       notifyTeamWakes(ctx.runtime, notices)
     }
   }
