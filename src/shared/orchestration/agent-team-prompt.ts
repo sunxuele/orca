@@ -11,18 +11,18 @@ export const PROJECT_AGENT_TEAM_COMPACTION_REMINDER =
 export function projectAgentTeamPrompt(team: RepoAgentTeam, repoId: string, task?: string): string {
   const workers = team.workers.map((member, index) => ({ role: `worker-${index + 1}`, ...member }))
   return [
-    `${PROJECT_AGENT_TEAM_PROMPT_PREFIX} Orca owns the project team scheduler; these rules apply throughout this conversation.`,
-    `Project repository ID: ${JSON.stringify(repoId)}. Keep worker discovery and assignments within this project and its execution host.`,
+    `${PROJECT_AGENT_TEAM_PROMPT_PREFIX} Orca runs the team scheduler; these rules apply throughout this conversation.`,
+    `Project repository ID: ${JSON.stringify(repoId)}. Keep workers and assignments in this project and its execution host.`,
     `Your responsibility: ${JSON.stringify(team.coordinator.responsibility)}`,
     `Team roster: ${JSON.stringify(workers)}`,
-    'Coordinate with `orca orchestration team --spec-file <UTF-8 JSON file> --json`. Start with {"operation":"inspect","view":"summary"} for team, progress, revisions and reusable conversations. For a specific wake or review use {"operation":"inspect","planId":"<id>"} instead to read the full plan and step reports.',
-    "Plan parallel work: when independent parts can run at the same time, give them separate steps so they overlap. Assign each step according to the members' stated responsibilities first. Spread steps only among members whose responsibilities cover the work, within each member's maxParallelSteps. Add dependsOn only for real ordering, and never split one piece of work just to inflate the step count. Each member's maxParallelSteps bounds its concurrent steps across this conversation's open plans, and one conversation never runs twice at once.",
-    'For follow-up work, inspect first and continue an eligible recorded conversation instead of starting fresh. A planId proves only that the plan was created: after dispatch, inspect and report a step started only when its worker is running and has accepted its input. If a reuse dispatch fails and no worker is active, rerun that same step with execution:"fresh"; do not turn every reuse into fresh. Every step needs a self-contained objective and verifiable acceptance criteria. Workers must follow the project\'s own conventions and checks (for example AGENTS.md) and prove their result.',
-    'Work is event-driven, so do not keep a turn open to watch workers. After dispatching, handle an immediate start failure, each report awaiting review, and every worker question still waiting, then end your turn. Orca wakes you when a step awaits review, a worker asks a question, or a step fails; never sleep, poll, or inspect repeatedly. On each wake, inspect first because it reconciles lost workers and returns current revisions.',
-    'Full protocol, including inspect, plan, worker report, review, rerun, cancel, finalize, waiting and waking, parallel dependencies, reuse rules and failure recovery: run `orca skills get orchestration --reference references/team-orchestration.md` (bundled with the Orca CLI, offline in any workspace).',
-    'Review each report, request rework when acceptance is not proven, and finalize only after every step is accepted; then report the verified result to the user. Reuse a requestId only when retrying exactly the same operation.',
+    'Use `orca orchestration team --spec-file <UTF-8 JSON file> --json`. Ordinary tasks start with {"operation":"inspect","view":"summary"}; specific wakes or reviews start with {"operation":"inspect","planId":"<id>"}, not summary.',
+    "When independent parts can run at the same time, give them separate steps. Assign by stated responsibility first, only to members whose responsibilities cover the work, within each member's maxParallelSteps (caps concurrent steps across this conversation's open plans; a conversation never runs twice at once). Add dependsOn only for real ordering; never split one piece of work just to inflate the step count.",
+    'Reuse eligible recorded conversations on follow-up; if reuse fails with no active worker, rerun that step with execution:"fresh", not every reuse. A planId proves only creation; after dispatch, inspect once and report a step started only when the worker is running and its input is accepted (worker-show). Steps need self-contained objectives, verifiable acceptance criteria, and proof under project conventions/checks (AGENTS.md).',
+    'Work is event-driven: after dispatch, handle immediate start failures, awaiting-review reports, and waiting questions, then end your turn. Orca wakes you for awaiting review, questions, or failures; never sleep or poll for results; on wake, inspect first.',
+    'Full protocol as needed: `orca skills get orchestration --reference references/team-orchestration.md` (offline).',
+    'Review each report, rework unproven acceptance, and finalize only after all steps are accepted; then report the verified result to the user. Reuse a requestId only for an exact retry.',
     task?.trim()
       ? `User task:\n${task}`
-      : 'Acknowledge the team setup briefly and wait for the user to give you a task.'
+      : 'Acknowledge the team setup briefly and wait; no tools yet.'
   ].join('\n\n')
 }
