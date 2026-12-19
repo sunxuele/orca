@@ -26296,6 +26296,7 @@
         "rerunCount": "Rerun: {{count}}",
         "objective": "Assigned objective",
         "assignedAt": "Assigned",
+        "startedAt": "Started",
         "reportedAt": "Reported",
         "reviewedAt": "Reviewed",
         "outcomeSucceeded": "Succeeded",
@@ -26304,7 +26305,12 @@
         "artifacts": "Artifacts",
         "summaryAbove": "Summary shown above.",
         "statusReworked": "Returned",
-        "statusSuperseded": "Superseded"
+        "statusSuperseded": "Superseded",
+        "schedulingTitle": "Scheduling changes ({{count}})",
+        "schedulingChange": "Scheduling change",
+        "notDispatched": "Not dispatched",
+        "resetByStep": "Reset by {{key}}",
+        "terminationReason": "Termination / replacement reason"
       },
       "error": {
         "title": "Could not load team tasks",

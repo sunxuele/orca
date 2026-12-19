@@ -20,6 +20,7 @@ import {
 } from './team-task-grouping'
 import { TeamTaskPlanStatusBadge, TeamTaskStepStatusBadge } from './TeamTaskStatusBadge'
 import { TeamTaskStepDetail } from './TeamTaskStepDetail'
+import { teamStepExecutionNumber } from './team-task-execution'
 
 type TeamTaskFlowSectionProps = {
   plan: TeamDashboardPlan
@@ -224,6 +225,7 @@ function StepFlowNodeCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const step = node.step
+  const executionNumber = teamStepExecutionNumber(step)
   const modelEffort = teamTaskModelEffortLabel(step.model, step.effort)
   const canOpen = step.workerSessionId !== null && onOpenSession !== undefined
 
@@ -247,10 +249,10 @@ function StepFlowNodeCard({
           </span>
           <Badge variant="referenceLabel">{step.role}</Badge>
           <TeamTaskStepStatusBadge status={step.status} />
-          {step.attempt > 1 ? (
-            <Badge variant="referenceLabel">
+          {executionNumber !== null && executionNumber > 1 ? (
+            <Badge variant="referenceLabel" data-team-step-round={executionNumber}>
               {t('dashboardPopout.teamTasks.card.round', 'Round {{count}}', {
-                count: step.attempt
+                count: executionNumber
               })}
             </Badge>
           ) : null}

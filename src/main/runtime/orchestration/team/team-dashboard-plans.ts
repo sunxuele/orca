@@ -13,15 +13,21 @@ import {
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { TeamPlanState, installTeamStore, readTeamPlans, type TeamPlan } from './team-store'
+import {
+  currentExecutionNumber,
+  currentStepReview,
+  dependencyResetSource,
+  hasExecutionEvidence,
+  historyEntryReview,
+  readTaskExecutions,
+  readTaskSpecs,
+  toIsoTimestamp,
+  type StepExecutionFacts
+} from './team-dashboard-step-execution'
 
 const latestEvent = z.object({
   plan_id: z.string(),
   created_at: z.string()
-})
-
-const dispatchAssignee = z.object({
-  task_id: z.string(),
-  assignee_orca_session_id: z.string().nullable().optional()
 })
 
 /** All persisted team plans, newest event first, projected for the project-level dashboard cards. */
@@ -31,19 +37,22 @@ export function readTeamDashboardPlans(db: OrchestrationDb): TeamDashboardPlan[]
     return []
   }
   const events = readLatestPlanEvents(db)
-  const workerSessions = readWorkerSessionIds(db, [
-    ...new Set(plans.flatMap((plan) => plan.steps.map((step) => step.taskId)))
-  ])
+  const taskIds = [
+    ...new Set(
+      plans.flatMap((plan) =>
+        plan.steps.flatMap((step) => [...step.history.map((entry) => entry.taskId), step.taskId])
+      )
+    )
+  ]
+  const executions = readTaskExecutions(db, taskIds)
   return plans
-    .map((plan) => projectPlan(plan, events.get(plan.id), workerSessions))
+    .map((plan) => projectPlan(plan, events.get(plan.id), executions))
     .sort(
       (left, right) =>
         Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
         left.planId.localeCompare(right.planId)
     )
 }
-
-type TeamPlanReview = NonNullable<TeamPlan['steps'][number]['review']>
 
 /** 按计划步骤只读投影旧到新的历史轮次（含当前轮）；旧记录缺失的字段不推断、不伪造。 */
 export function readTeamStepHistory(
@@ -56,18 +65,38 @@ export function readTeamStepHistory(
   if (!step) {
     return []
   }
-  const entries: TeamStepHistoryEntry[] = step.history.map((entry, index) => ({
-    taskId: entry.taskId,
-    attempt: entry.attempt ?? Math.max(1, step.attempt - (step.history.length - index)),
-    status: entry.status,
-    assignedAt: entry.assignedAt ?? null,
-    reportedAt: entry.reportedAt ?? null,
-    reviewedAt: entry.reviewedAt ?? null,
-    report: entry.report ?? null,
-    // 旧版审核没有 reviewedAt，无法确认归属轮次，不填充到历史项。
-    review: entry.reviewedAt ? (entry.review ?? null) : null,
-    error: entry.error ?? null
-  }))
+  const taskIds = [...step.history.map((entry) => entry.taskId), step.taskId]
+  const executions = readTaskExecutions(db, taskIds)
+  const taskSpecs = step.history.length > 0 ? readTaskSpecs(db, taskIds) : new Map<string, string>()
+  let executionNumber = 0
+  const entries = step.history.map((entry, index): TeamStepHistoryEntry => {
+    const review = historyEntryReview(entry)
+    const executed = hasExecutionEvidence(entry, review, entry.taskId, executions)
+    if (executed) {
+      executionNumber += 1
+    }
+    const facts = executed ? executions.get(entry.taskId) : undefined
+    const nextTaskId = step.history[index + 1]?.taskId ?? step.taskId
+    return {
+      taskId: entry.taskId,
+      attempt: entry.attempt ?? Math.max(1, step.attempt - (step.history.length - index)),
+      status: entry.status,
+      assignedAt: entry.assignedAt ?? null,
+      reportedAt: entry.reportedAt ?? null,
+      reviewedAt: entry.reviewedAt ?? null,
+      report: entry.report ?? null,
+      review,
+      error: entry.error ?? null,
+      executionNumber: executed ? executionNumber : null,
+      startedAt: facts?.startedAt ?? null,
+      workerSessionId: facts?.workerSessionId ?? null,
+      terminationReason: facts?.terminationReason ?? null,
+      resetByStepKey: dependencyResetSource(entry.taskId, nextTaskId, taskSpecs, step.dependsOn)
+    }
+  })
+  const review = currentStepReview(step)
+  const executed = hasExecutionEvidence(step, review, step.taskId, executions)
+  const facts = executed ? executions.get(step.taskId) : undefined
   entries.push({
     taskId: step.taskId,
     attempt: step.attempt,
@@ -76,21 +105,15 @@ export function readTeamStepHistory(
     reportedAt: step.reportedAt ?? null,
     reviewedAt: step.reviewedAt ?? null,
     report: step.report ?? null,
-    review: currentStepReview(step),
-    error: step.error ?? null
+    review,
+    error: step.error ?? null,
+    executionNumber: executed ? executionNumber + 1 : null,
+    startedAt: facts?.startedAt ?? null,
+    workerSessionId: facts?.workerSessionId ?? null,
+    terminationReason: facts?.terminationReason ?? null,
+    resetByStepKey: null
   })
   return entries
-}
-
-/** 旧版重跑/返工后残留的 review 没有 reviewedAt；只信任带时间的新审核或已接受轮的 accept。 */
-function currentStepReview(step: TeamPlan['steps'][number]): TeamPlanReview | null {
-  if (!step.review) {
-    return null
-  }
-  if (step.reviewedAt) {
-    return step.review
-  }
-  return step.status === 'accepted' && step.review.decision === 'accept' ? step.review : null
 }
 
 /** 历史按需读取只查单条计划，复用现有表安装与计划校验。 */
@@ -106,7 +129,7 @@ function readTeamPlan(db: OrchestrationDb, planId: string): TeamPlan | undefined
 function projectPlan(
   plan: TeamPlan,
   updatedAt: string | undefined,
-  workerSessions: ReadonlyMap<string, string>
+  executions: ReadonlyMap<string, StepExecutionFacts>
 ): TeamDashboardPlan {
   const progress: TeamDashboardProgress = {
     total: plan.steps.length,
@@ -151,9 +174,10 @@ function projectPlan(
         objective: step.objective,
         status: step.status,
         attempt: step.attempt,
+        executionNumber: currentExecutionNumber(step, executions),
         dependsOn: step.dependsOn,
         taskId: step.taskId,
-        workerSessionId: workerSessions.get(step.taskId) ?? null,
+        workerSessionId: executions.get(step.taskId)?.workerSessionId ?? null,
         reportSummary: step.report?.summary ?? null,
         error: step.error ?? null,
         reviewDecision: review?.decision ?? null,
@@ -174,32 +198,6 @@ function readLatestPlanEvents(db: OrchestrationDb): Map<string, string> {
   return new Map(rows.map((row) => [row.plan_id, row.created_at]))
 }
 
-/** Chunked so a large dashboard does not exceed SQLite's variable limit. */
-function readWorkerSessionIds(
-  db: OrchestrationDb,
-  taskIds: readonly string[]
-): Map<string, string> {
-  const sessions = new Map<string, string>()
-  for (let start = 0; start < taskIds.length; start += 400) {
-    const batch = taskIds.slice(start, start + 400)
-    const placeholders = batch.map(() => '?').join(',')
-    const rows = z.array(dispatchAssignee).parse(
-      db.db
-        .prepare(
-          `SELECT task_id, assignee_orca_session_id FROM dispatch_contexts
-             WHERE task_id IN (${placeholders}) ORDER BY rowid`
-        )
-        .all(...batch)
-    )
-    for (const row of rows) {
-      if (row.assignee_orca_session_id) {
-        sessions.set(row.task_id, row.assignee_orca_session_id)
-      }
-    }
-  }
-  return sessions
-}
-
 function workerRole(team: RepoAgentTeam, memberId: string) {
   const index = team.workers.findIndex((worker) => worker.id === memberId)
   return index === -1
@@ -212,15 +210,4 @@ function repoIdForWorkspace(workspaceId: string): string {
   const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(workspaceId)
   const scope = parseWorkspaceKey(normalized)
   return scope?.type === 'folder' ? scope.folderWorkspaceId : getRepoIdFromWorktreeId(normalized)
-}
-
-/** team_events uses SQLite's UTC `YYYY-MM-DD HH:MM:SS`; the card contract uses ISO. */
-function toIsoTimestamp(value: string | undefined): string {
-  if (!value) {
-    return new Date(0).toISOString()
-  }
-  const iso = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`
-  const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`
-  const epoch = Date.parse(withZone)
-  return Number.isNaN(epoch) ? new Date(0).toISOString() : new Date(epoch).toISOString()
 }

@@ -24076,6 +24076,7 @@
         "rerunCount": "重跑：{{count}}",
         "objective": "分配目标",
         "assignedAt": "分配",
+        "startedAt": "开始",
         "reportedAt": "汇报",
         "reviewedAt": "评审",
         "outcomeSucceeded": "成功",
@@ -24084,7 +24085,12 @@
         "artifacts": "产物",
         "summaryAbove": "摘要见上方。",
         "statusReworked": "已退回",
-        "statusSuperseded": "已替换"
+        "statusSuperseded": "已替换",
+        "schedulingTitle": "调度记录（{{count}}）",
+        "schedulingChange": "调度变化",
+        "notDispatched": "未派发",
+        "resetByStep": "由 {{key}} 重置",
+        "terminationReason": "终止/替换原因"
       },
       "error": {
         "title": "无法加载团队任务",

@@ -25,6 +25,8 @@ export const TeamDashboardStepState = z.object({
   objective: z.string(),
   status: z.enum(TEAM_DASHBOARD_STEP_STATUSES),
   attempt: z.number().int().nonnegative(),
+  /** 当前实际执行序号；未派发为 null。 */
+  executionNumber: z.number().int().nonnegative().nullable().optional(),
   dependsOn: z.array(z.string()),
   taskId: z.string(),
   workerSessionId: nullableText,
@@ -114,7 +116,12 @@ export const TeamStepHistoryEntryState = lazyZodSchema(() =>
     reviewedAt: nullableText,
     report: TeamStepHistoryReportState.nullable(),
     review: TeamStepHistoryReviewState.nullable(),
-    error: nullableText
+    error: nullableText,
+    executionNumber: z.number().int().nonnegative().nullable().optional(),
+    startedAt: nullableText.optional(),
+    workerSessionId: nullableText.optional(),
+    terminationReason: nullableText.optional(),
+    resetByStepKey: nullableText.optional()
   })
 )
 export type TeamStepHistoryEntry = z.infer<typeof TeamStepHistoryEntryState>

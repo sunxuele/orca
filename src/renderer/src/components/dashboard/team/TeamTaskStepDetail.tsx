@@ -9,6 +9,7 @@ import type {
 import { teamTaskModelEffortLabel } from './team-task-model-label'
 import { TeamTaskStepHistory } from './TeamTaskStepHistory'
 import { TeamTaskStepStatusBadge } from './TeamTaskStatusBadge'
+import { teamStepExecutionNumber } from './team-task-execution'
 
 type TeamTaskStepDetailProps = {
   planId: string
@@ -32,6 +33,7 @@ export function TeamTaskStepDetail({
   onOpenSession
 }: TeamTaskStepDetailProps): React.JSX.Element {
   const t = useTranslate()
+  const executionNumber = teamStepExecutionNumber(step)
   const modelEffort = teamTaskModelEffortLabel(step.model, step.effort)
   const hasNotes = Boolean(step.reportSummary || step.error || step.reviewDecision)
   const canOpen = step.workerSessionId !== null && onOpenSession !== undefined
@@ -51,10 +53,10 @@ export function TeamTaskStepDetail({
             {modelEffort ? (
               <span className="truncate text-2xs text-muted-foreground">{modelEffort}</span>
             ) : null}
-            {step.attempt > 1 ? (
-              <Badge variant="referenceLabel">
+            {executionNumber !== null && executionNumber > 1 ? (
+              <Badge variant="referenceLabel" data-team-step-round={executionNumber}>
                 {t('dashboardPopout.teamTasks.card.round', 'Round {{count}}', {
-                  count: step.attempt
+                  count: executionNumber
                 })}
               </Badge>
             ) : null}
@@ -134,7 +136,9 @@ export function TeamTaskStepDetail({
         stepKey={step.key}
         revision={revision}
         step={step}
+        worktreeId={worktreeId}
         runtimeSelector={runtimeSelector}
+        onOpenSession={onOpenSession}
       />
 
       {canOpen ? (
@@ -142,6 +146,7 @@ export function TeamTaskStepDetail({
           <Button
             variant="outline"
             size="xs"
+            data-team-step-current-session=""
             onClick={(event) => {
               event.stopPropagation()
               if (step.workerSessionId) {
