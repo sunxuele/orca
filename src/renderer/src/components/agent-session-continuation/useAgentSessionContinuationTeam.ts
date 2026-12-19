@@ -6,6 +6,7 @@ import { useWorktreeAgentTeamTemplates } from '@/lib/agent-team-host-support'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   resolveAgentTeam,
+  resolveAgentTeamLaunch,
   savedAgentTeamSelection,
   type AgentTeamSelection
 } from '@/lib/project-agent-team'
@@ -59,21 +60,27 @@ export function useAgentSessionContinuationTeam({
   )
   const initialTeamSelection: AgentTeamSelection =
     defaultTeamSelection.mode === 'none' ? { mode: 'inherit' } : defaultTeamSelection
-  const teamSelection: AgentTeamSelection =
-    teamPick?.request === request ? teamPick.selection : initialTeamSelection
-  const defaultTeam = useAppStore(
+  const manualTeamPick = teamPick?.request === request ? teamPick.selection : null
+  const teamSelection: AgentTeamSelection = manualTeamPick ?? initialTeamSelection
+  const defaultTeamLaunch = useAppStore(
     useShallow((state) =>
-      request ? resolveAgentTeam(state, request.worktreeId, { mode: 'inherit' }) : null
+      request ? resolveAgentTeamLaunch(state, request.worktreeId, { mode: 'inherit' }) : null
     )
   )
+  const defaultTeam = defaultTeamLaunch?.team ?? null
   const team = useAppStore(
     useShallow((state) =>
       request ? resolveAgentTeam(state, request.worktreeId, teamSelection) : null
     )
   )
   const teamsSupported = useWorktreeAgentTeamTemplates(request?.worktreeId ?? '')
+  // 下拉默认展示实际生效模板；继承仍保留为实际 teamSelection，仅手动选择时显式覆盖。
   const teamValue =
-    teamSelection.mode === 'template' ? teamSelection.templateId : AGENT_TEAM_INHERIT_VALUE
+    teamSelection.mode === 'template'
+      ? teamSelection.templateId
+      : manualTeamPick === null && defaultTeamLaunch?.template
+        ? defaultTeamLaunch.template.id
+        : AGENT_TEAM_INHERIT_VALUE
   const t = useTranslate()
   const inheritLabel = defaultTeam
     ? t('components.agentSessionContinuation.teamDefaultSummary', 'Workspace default / {{agent}}', {
