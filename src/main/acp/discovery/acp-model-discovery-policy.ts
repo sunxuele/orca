@@ -122,6 +122,17 @@ export type AcpModelDiscovery =
       otherReleasesListInSession?: true
     }
   | AcpSessionModelDiscovery
+  | {
+      /** Reads the agent's own model configuration files without spawning a session. */
+      kind: 'config'
+      read(input: {
+        env: Readonly<Record<string, string>>
+        homePath: string
+        directory: string
+        command: string
+      }): AgentSessionModelOption[] | Promise<AgentSessionModelOption[]>
+      listingNamesConfiguredModel: boolean
+    }
   | { kind: 'unavailable'; reason: string }
 
 /** Needs session deletion, disposable storage or `discardSession` to leave no history behind. */

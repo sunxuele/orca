@@ -1,7 +1,4 @@
-import {
-  readAgentCliVersion,
-  type AgentCliVersionReader
-} from '../../agent-launch/preflight/agent-cli-version-probe'
+import { readAgentCliVersion } from '../../agent-launch/preflight/agent-cli-version-probe'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -19,14 +16,12 @@ import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
-import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
+import { readAcpConfigModelListing } from './acp-model-config-listing'
+import type { AcpModelCatalogProbeDeps } from './acp-model-catalog-probe-types'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import {
-  createAcpAgentConnection,
-  type AcpAgentConnectionOptions
-} from '../process/acp-agent-connection'
+import { createAcpAgentConnection } from '../process/acp-agent-connection'
 import { acpClientInfo } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import * as discoveryPolicy from './acp-model-discovery-policy'
@@ -34,11 +29,10 @@ import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingAccount } from './acp-listing-account'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
-import { acpProcessCwd, type AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
+import { acpProcessCwd } from '../launch/acp-launch-invocation'
 import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import {
   readSessionModels,
-  type AcpModelCatalogConnection,
   type AcpModelCatalogSessionConnection,
   type AcpReadSessionModelsResult
 } from './acp-listing-session-models'
@@ -48,19 +42,7 @@ import { cleanupAcpListingSession } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
-type AcpListingConnect<C> = (
-  launch: ProviderProcessLaunch,
-  options: AcpAgentConnectionOptions
-) => C & ProviderAcquisitionConnection
-
-export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
-  resolveSavedEnvironment?: () => Promise<Record<string, string>>
-  probeVersion?: AgentCliVersionReader
-  connect?: AcpListingConnect<AcpModelCatalogConnection>
-  connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
-  runListing?: typeof runAgentModelCatalogListing
-  discardExitWaitMs?: number
-}
+export type { AcpModelCatalogProbeDeps } from './acp-model-catalog-probe-types'
 
 /** Uses the same binary, account and scrubbed environment as chats. */
 export function createAcpModelCatalogProbe(
@@ -168,6 +150,14 @@ export function createAcpModelCatalogProbe(
               spec.modelConfigEfforts,
               configEffortsInput
             )
+          } else if (listing.kind === 'config') {
+            models = await readAcpConfigModelListing(listing, {
+              env,
+              homePath: cwd,
+              directory: workspace || cwd,
+              command
+            })
+            current()
           } else if (listing.kind === 'session') {
             const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
               spec.modelConfigEfforts,

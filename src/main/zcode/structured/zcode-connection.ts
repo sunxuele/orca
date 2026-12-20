@@ -19,6 +19,7 @@ import type { AcpAgentConnectionOptions } from '../../acp/process/acp-agent-conn
 import type { ConnectAcpAgent } from '../../acp/process/acp-structured-connection'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { ZcodeModelBridge } from './zcode-model-bridge'
 import {
   ZCODE_V4_METHODS,
   ZCODE_SNAPSHOT_PROTOCOL_VERSION,
@@ -38,6 +39,7 @@ function rejectUnsupported(message: string): Promise<never> {
 export class ZcodeConnection {
   private readonly options: AcpAgentConnectionOptions
   private readonly runtime: ZcodeRuntime
+  private readonly models: ZcodeModelBridge
   private readonly assembler = new ZcodeWireFrameAssembler()
   private readonly seenFrameIds = new Set<string>()
   private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
@@ -52,6 +54,14 @@ export class ZcodeConnection {
       resetAssembler: () => this.assembler.reset(),
       handleNotification: (message) => this.handleNotification(message),
       handleClosed: (error) => this.handleClosed(error)
+    })
+    this.models = new ZcodeModelBridge({
+      launch,
+      state: () => this.runtime.projection.state,
+      sendCommand: (type, payload, options) =>
+        this.runtime.session.sendCommand(type, payload, options),
+      emitUpdate: (update) => this.emitUpdate(update),
+      diagnose: (message) => this.diagnose(message)
     })
   }
 
@@ -145,17 +155,14 @@ export class ZcodeConnection {
   }
 
   setModel(modelId: string): Promise<SetSessionModelResponse> {
-    return rejectUnsupported(`ZCode structured connection does not set ACP models (${modelId})`)
+    return this.models.setModel(modelId)
   }
 
   setConfigOption(
     configId: SetSessionConfigOptionRequest['configId'],
     value: SetSessionConfigOptionRequest['value']
   ): Promise<SetSessionConfigOptionResponse> {
-    void value
-    return rejectUnsupported(
-      `ZCode structured connection does not set ACP config option (${configId})`
-    )
+    return this.models.setConfigOption(configId, value)
   }
 
   requestExtension(method: string): Promise<never> {
@@ -169,11 +176,14 @@ export class ZcodeConnection {
     )
   }
 
-  start(
+  async start(
     options: AcpSessionStartOptions,
     received?: (started: AcpSessionStarted) => void
   ): Promise<AcpSessionStarted> {
-    return this.runtime.session.start(options, received)
+    await this.models.prepare()
+    const started = await this.runtime.session.start(options, received)
+    this.models.sync()
+    return started
   }
 
   prompt(
@@ -220,7 +230,9 @@ export class ZcodeConnection {
       this.runtime.session.handleFrame(assembled)
     } catch (error) {
       this.runtime.session.handleFrameFailure(error)
+      return
     }
+    this.models.sync()
   }
 
   private rememberFrame(id: string): boolean {

@@ -6,6 +6,11 @@ import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import {
+  readZcodeModelCatalog,
+  zcodeAgentModelOptions,
+  zcodeModelConfigFiles
+} from './zcode-model-catalog'
 
 // 对话与终端共用 ZCode 会话库：--continue 续最近会话，--resume <id> 续指定会话。
 const ZCODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -27,11 +32,14 @@ export const ZCODE_LAUNCH_SPEC: AcpLaunchSpec = {
   loginCommand: agentSessionSetupFor('zcode')?.loginCommand ?? [],
   account: directoryAccountBinding('ZCODE_DATA_BASE_DIR', (homePath) => homePath),
   installDirectories: () => [],
-  // 模型仅在已登录会话内列出。
+  // ZCode app-server 不暴露列出模型的 RPC；从内置发行包与用户 v2 配置解析可用模型。
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'ZCode lists its models only inside a signed-in conversation'
+    kind: 'config',
+    listingNamesConfiguredModel: true,
+    read: async ({ env, homePath, command }) =>
+      zcodeAgentModelOptions(await readZcodeModelCatalog({ env, homePath, command }))
   },
+  modelConfigFiles: ({ env, homePath }) => zcodeModelConfigFiles({ env, homePath }),
   compaction: true,
   transcriptImport: null,
   sessionHistory: ZCODE_SESSION_HISTORY,

@@ -455,12 +455,46 @@ function handleUnsupportedCommand(envelope, requestId) {
   })
 }
 
+function modelConfigFor(provider, model, thought) {
+  const thoughtLevels = ['disabled', 'low', 'high', 'max']
+  return {
+    provider,
+    model,
+    thought: thoughtLevels.includes(thought) ? thought : 'max',
+    thoughtLevels,
+    followupMode: 'queue',
+    mode: 'build',
+    modelSelection: {
+      providerId: provider,
+      modelId: model,
+      options: { reasoningLevel: thoughtLevels.includes(thought) ? thought : 'max' }
+    },
+    planEnabled: false
+  }
+}
+
+function handleSwitchModelConfig(envelope, requestId) {
+  if (envelope.baseRevision !== f.revision) {
+    f.replyAck(requestId, envelope, 'stale', {
+      reasonCode: 'proto.staleRevision',
+      message: 'stale revision'
+    })
+    return
+  }
+  const payload = envelope.payload ?? {}
+  f.revision += 1
+  f.modelConfig = modelConfigFor(payload.provider, payload.model, payload.thought)
+  f.replyAck(requestId, envelope, 'accepted', { result: { type: 'switchModelConfig' } })
+  f.sendDelta([{ op: 'state.updated', patch: { config: f.modelConfig, revision: f.revision } }])
+}
+
 const commandHandlers = {
   createSession: handleCreateSession,
   sendText: handleSendText,
   compact: handleCompact,
   stop: handleStop,
-  resolveInteraction: handleResolve
+  resolveInteraction: handleResolve,
+  switchModelConfig: handleSwitchModelConfig
 }
 
 async function handleRequest(message) {
@@ -548,10 +582,14 @@ function setupSession() {
   f.revision = 1
   f.subscriptionCount = 0
   f.snapshotControlOverride = null
+  f.modelConfig = null
   if (scenario === 'resume') {
     f.sessionId = 'resume-session'
     f.logEpoch = 'epoch-resume'
     seedResumeRows()
+  }
+  if (scenario === 'models') {
+    f.modelConfig = modelConfigFor('deepseek', 'deepseek-flash', 'high')
   }
 }
 

@@ -28,6 +28,7 @@ export class FixtureState {
     this.turnNumber = 0
     this.currentPending = []
     this.snapshotControlOverride = null
+    this.modelConfig = null
     this.rows = new Map()
     this.acks = new Map()
     this.turns = new Map()
@@ -127,6 +128,7 @@ export class FixtureState {
       seq: this.seq,
       revision: this.revision,
       control: this.snapshotControl(),
+      ...(this.modelConfig ? { config: this.modelConfig } : {}),
       usage: {
         contextWindow: { usedTokens: 10, maxTokens: 1000, autoCompactThresholdTokens: 800 },
         cumulative: {

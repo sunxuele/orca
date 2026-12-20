@@ -88,7 +88,13 @@ export class ZcodeSessionRuntime {
   async sendCommand(
     type: string,
     payload: Record<string, unknown>,
-    options: { commandId?: string; sessionId?: string | null; timeoutMs?: number } = {}
+    options: {
+      commandId?: string
+      sessionId?: string | null
+      timeoutMs?: number
+      baseRevision?: number
+      baseLogEpoch?: string
+    } = {}
   ): Promise<ZcodeCommandAck> {
     if (this.callbacks.isClosed()) {
       throw (
@@ -108,7 +114,9 @@ export class ZcodeSessionRuntime {
       commandId,
       clientId: this.clientId,
       type,
-      payload
+      payload,
+      ...(options.baseRevision === undefined ? {} : { baseRevision: options.baseRevision }),
+      ...(options.baseLogEpoch === undefined ? {} : { baseLogEpoch: options.baseLogEpoch })
     })
     const response = await this.callbacks.request(
       ZCODE_V4_METHODS.command,
