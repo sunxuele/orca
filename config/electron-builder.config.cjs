@@ -8,6 +8,7 @@ const {
   writeFileSync
 } = require('node:fs')
 const { execFileSync } = require('node:child_process')
+const { createRequire } = require('node:module')
 const { join, resolve } = require('node:path')
 const {
   MACOS_FOLDER_USAGE_DESCRIPTIONS,
@@ -156,6 +157,8 @@ const isLinuxHourly = isConfiguredChannel('hourly') && process.env.ORCA_LINUX_HO
 const isLinuxAdhoc = isConfiguredChannel('adhoc') && process.env.ORCA_LINUX_ADHOC === '1'
 const isLinuxDevChannel = isLinuxHourly || isLinuxAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
+// 受限 fork 分支仅在非正式/渠道模式生效；与正式标志冲突时保留正式签名策略，避免降级。
+const isForkMacAdhoc = !isMacRelease && process.env.ORCA_FORK_MAC_ADHOC === '1'
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
   isMacRelease || isWinDevChannel || isLinuxDevChannel
@@ -938,9 +941,16 @@ module.exports = {
     icon: 'resources/build/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
-    ...(isMacRelease
-      ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
-      : {}),
+    ...(isForkMacAdhoc
+      ? {
+          // 受限 fork Ad-hoc 分支：固定 '-' 身份，跳过钥匙串/公证/时间戳。
+          identity: '-',
+          sign: signForkMacAdhocApp,
+          timestamp: 'none'
+        }
+      : isMacRelease
+        ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
+        : {}),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...orcadTemplateMacSignIgnore,
@@ -1004,16 +1014,19 @@ module.exports = {
         to: 'MacOS/orca-provider-exec'
       }
     ],
-    target: [
-      {
-        target: 'dmg',
-        arch: ['x64', 'arm64']
-      },
-      {
-        target: 'zip',
-        arch: ['x64', 'arm64']
-      }
-    ]
+    // 受限 fork 只产两个 DMG，其他路径继续同时产出 dmg 与 zip。
+    target: isForkMacAdhoc
+      ? [{ target: 'dmg', arch: ['x64', 'arm64'] }]
+      : [
+          {
+            target: 'dmg',
+            arch: ['x64', 'arm64']
+          },
+          {
+            target: 'zip',
+            arch: ['x64', 'arm64']
+          }
+        ]
   },
   // Why: release builds should fail if signing is unavailable instead of
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
@@ -1021,7 +1034,9 @@ module.exports = {
   dmg: {
     artifactName: 'orca-macos-${arch}.${ext}',
     // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
-    format: 'ULFO'
+    format: 'ULFO',
+    // 受限 fork 只发布两个 DMG，不生成 macOS 更新清单与 blockmap。
+    ...(isForkMacAdhoc ? { writeUpdateInfo: false } : {})
   },
   linux: {
     // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
@@ -1193,7 +1208,7 @@ function stripGroupWorldWritePermissions(rootDir) {
 
 async function signMacComputerUseHelper(helperAppPath, packager) {
   if (!existsSync(helperAppPath)) {
-    if (isMacRelease) {
+    if (isMacRelease || isForkMacAdhoc) {
       throw new Error(`Missing Orca Computer Use helper app at ${helperAppPath}`)
     }
     return
@@ -1202,11 +1217,12 @@ async function signMacComputerUseHelper(helperAppPath, packager) {
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
       : null
-  const identity =
-    process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
-    (isMacRelease ? null : '-')
+  const identity = isForkMacAdhoc
+    ? '-'
+    : (process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
+      process.env.CSC_NAME ??
+      findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+      (isMacRelease ? null : '-'))
   if (!identity) {
     throw new Error('Missing signing identity for Orca Computer Use helper app')
   }
@@ -1254,7 +1270,7 @@ async function packageMacTerminalHost(appPath, context) {
 
 async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements) {
   if (!existsSync(helperPath)) {
-    if (isMacRelease) {
+    if (isMacRelease || isForkMacAdhoc) {
       throw new Error(`Missing ${helperName} helper at ${helperPath}`)
     }
     return
@@ -1263,10 +1279,11 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
       : null
-  const identity =
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
-    (isMacRelease ? null : '-')
+  const identity = isForkMacAdhoc
+    ? '-'
+    : (process.env.CSC_NAME ??
+      findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+      (isMacRelease ? null : '-'))
   if (!identity) {
     throw new Error(`Missing signing identity for ${helperName} helper`)
   }
@@ -1318,4 +1335,19 @@ function findInstalledMacSigningIdentity(keychainFile) {
     }
   } catch {}
   return null
+}
+
+// 受限 fork 分支复用正式路径的批量签名与重试封装，但身份固定 '-'，不读取证书。
+async function signForkMacAdhocApp(options) {
+  const [{ sign: signApplication }, { signMacApp }] = await Promise.all([
+    import('@electron/osx-sign'),
+    import('./scripts/desktop-distribution/macos/sign-mac-app.mjs')
+  ])
+  const builderRequire = createRequire(createRequire(__filename).resolve('electron-builder'))
+  const { retry } = createRequire(builderRequire.resolve('app-builder-lib'))('builder-util')
+  await signMacApp(
+    { ...options, identity: '-', identityValidation: false, keychain: undefined },
+    { sign: signApplication, retry }
+  )
+  console.log(`[mac-sign] Ad-hoc signed ${options.app}`)
 }
