@@ -219,12 +219,15 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         memberBaseBranches,
         compareBaseRef: submitCompareBaseRef,
         setupDecision: effectiveSetupDecision,
-        sparseDirectories: selectedRepoIsGit && sparseEnabled ? normalizedSparseDirectories : null,
+        sparseDirectories:
+          selectedRepoIsGit && sparseEnabled && !refsCowCopyEnabled
+            ? normalizedSparseDirectories
+            : null,
         sparsePresetId: effectivePresetId,
         ...(options?.agentTeamSetting ? { agentTeam: options.agentTeamSetting } : {}),
         // The initial chat is either a resolved team launch or an explicit no-team conversation.
         agentTeamSelection: options?.agentTeamSelection ?? { mode: 'none' as const },
-        refsCowCopy: selectedRepoIsGit && refsCowCopyEnabled,
+        refsCowCopy: selectedRepoIsGit && refsCowCopyEnabled && !sparseEnabled,
         telemetrySource,
         linkedIssue: submitLinkedIssueNumber,
         linkedPR: submitLinkedPR,

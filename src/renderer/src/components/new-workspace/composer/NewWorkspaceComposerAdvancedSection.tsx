@@ -22,6 +22,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
+import type { WorktreeCowCopySupport } from '@/lib/workspace/creation/worktree-cow-support-client'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 const LazySparseCheckoutPresetSelect = lazyWithRetry(
@@ -42,6 +43,8 @@ const PROPERTY_ROW_CLASS =
 const PROPERTY_KEY_CLASS = 'truncate text-xs font-medium text-muted-foreground'
 const PROPERTY_INPUT_CLASS =
   '-ml-2 h-7 w-[calc(100%+0.5rem)] min-w-0 rounded-md border border-transparent bg-transparent px-2 text-[12.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/75 hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/35'
+
+const UNAVAILABLE_COW_COPY_SUPPORT: WorktreeCowCopySupport = { status: 'unavailable' }
 
 type NewWorkspaceComposerAdvancedSectionProps = Pick<
   NewWorkspaceComposerCardProps,
@@ -80,6 +83,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'onSparseSelectPreset'
   | 'canUseSparseCheckout'
   | 'refsCowCopyEnabled'
+  | 'refsCowCopySupport'
   | 'onRefsCowCopyChange'
 > & {
   sparseDraftState?: SparsePresetDraftState
@@ -128,6 +132,7 @@ export function NewWorkspaceComposerAdvancedSection({
   onSparseSelectPreset,
   canUseSparseCheckout,
   refsCowCopyEnabled = false,
+  refsCowCopySupport = UNAVAILABLE_COW_COPY_SUPPORT,
   onRefsCowCopyChange
 }: NewWorkspaceComposerAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -136,6 +141,7 @@ export function NewWorkspaceComposerAdvancedSection({
   const noteInputId = useId()
   const nestUnderLabelId = useId()
   const checkoutLabelId = useId()
+  const cowCopyHintId = useId()
   const hasMoreValues = Boolean(
     parentWorktreeId || note.trim() || sparseSelectedPresetId || refsCowCopyEnabled
   )
@@ -195,7 +201,52 @@ export function NewWorkspaceComposerAdvancedSection({
     ? t('auto.components.NewWorkspaceComposerCard.needsGitRepo', 'Needs a git repo')
     : !canUseSparseCheckout
       ? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only')
-      : undefined
+      : refsCowCopyEnabled
+        ? t(
+            'auto.components.NewWorkspaceComposerCard.cowCopySparseDisabled',
+            'Turn off CoW copy to use sparse checkout.'
+          )
+        : undefined
+  const sparseSelected = Boolean(sparseSelectedPresetId)
+  const cowCopyDisabled =
+    !selectedRepoIsGit || sparseSelected || refsCowCopySupport.status !== 'supported'
+  const cowCopyKind =
+    selectedRepoIsGit && !sparseSelected && refsCowCopySupport.status === 'supported'
+      ? refsCowCopySupport.kind
+      : null
+  const cowCopyLabel =
+    cowCopyKind === 'apfs'
+      ? t('auto.components.NewWorkspaceComposerCard.apfsCowCopy', 'APFS CoW copy')
+      : cowCopyKind === 'refs'
+        ? t('auto.components.NewWorkspaceComposerCard.refsCowCopy', 'ReFS CoW copy')
+        : t('auto.components.NewWorkspaceComposerCard.cowCopy', 'CoW copy')
+  const cowCopyMessage = !selectedRepoIsGit
+    ? t('auto.components.NewWorkspaceComposerCard.needsGitRepo', 'Needs a git repo')
+    : sparseSelected
+      ? t(
+          'auto.components.NewWorkspaceComposerCard.cowCopySparseConflict',
+          'Clear the sparse checkout selection to use CoW copy.'
+        )
+      : refsCowCopySupport.status === 'loading'
+        ? t(
+            'auto.components.NewWorkspaceComposerCard.cowCopyChecking',
+            'Checking copy-on-write support on the selected host…'
+          )
+        : refsCowCopySupport.status === 'unavailable'
+          ? refsCowCopySupport.reason?.trim()
+            ? t(
+                'auto.components.NewWorkspaceComposerCard.cowCopyUnavailableReason',
+                'Unavailable: {{reason}}',
+                { reason: refsCowCopySupport.reason }
+              )
+            : t(
+                'auto.components.NewWorkspaceComposerCard.cowCopyUnavailable',
+                'CoW copy isn’t available on this host, or the host is running an older Orca version.'
+              )
+          : t(
+              'auto.components.NewWorkspaceComposerCard.cowCopyHint',
+              'Clones the project folder with copy-on-write on the same volume as the source checkout and checks out the selected branch. Only a new branch at the current HEAD copies uncommitted changes.'
+            )
 
   return (
     <div
@@ -370,23 +421,25 @@ export function NewWorkspaceComposerAdvancedSection({
                           type="button"
                           role="switch"
                           aria-checked={refsCowCopyEnabled}
-                          disabled={!canUseSparseCheckout || Boolean(sparseSelectedPresetId)}
+                          aria-describedby={cowCopyHintId}
+                          disabled={cowCopyDisabled}
                           onClick={() => onRefsCowCopyChange(!refsCowCopyEnabled)}
                           className="group flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <SwitchIndicator checked={refsCowCopyEnabled} />
-                          <span className="font-medium text-muted-foreground transition-colors group-hover:text-foreground">
-                            {t(
-                              'auto.components.NewWorkspaceComposerCard.refsCowCopy',
-                              'ReFS CoW copy'
+                          <span
+                            className={cn(
+                              'font-medium transition-colors',
+                              cowCopyDisabled
+                                ? 'text-muted-foreground'
+                                : 'text-muted-foreground group-hover:text-foreground'
                             )}
+                          >
+                            {cowCopyLabel}
                           </span>
                         </button>
-                        <p className="text-[11px] text-muted-foreground">
-                          {t(
-                            'auto.components.NewWorkspaceComposerCard.refsCowCopyHint',
-                            'Block-clones the project folder on its ReFS volume and checks out the selected branch. Only a new branch at the current HEAD copies uncommitted changes.'
-                          )}
+                        <p id={cowCopyHintId} className="text-2xs text-muted-foreground">
+                          {cowCopyMessage}
                         </p>
                       </div>
                     ) : null}

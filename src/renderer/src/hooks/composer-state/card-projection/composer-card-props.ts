@@ -277,6 +277,7 @@ export function buildComposerCardProps(state: ComposerModel) {
     sparseSelectedPresetId: isProjectGroupTarget ? null : sparseSelectedPresetId,
     onSparseSelectPreset: isProjectGroupTarget ? () => {} : handleSparseSelectPreset,
     refsCowCopyEnabled: !isProjectGroupTarget && state.refsCowCopyEnabled,
+    refsCowCopySupport: !isProjectGroupTarget ? state.refsCowCopySupport : undefined,
     onRefsCowCopyChange: state.setRefsCowCopyEnabled,
     branchesEnabled: !isProjectGroupTarget,
     setupControlsEnabled: !isProjectGroupTarget || state.groupSetup.support === 'supported',

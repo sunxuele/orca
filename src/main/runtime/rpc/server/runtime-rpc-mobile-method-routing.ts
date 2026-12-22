@@ -299,6 +299,8 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.updateViewport',
   'terminal.wait',
   'worktree.activate',
+  // Read-only: volume/filesystem capability for the new-workspace CoW option.
+  'worktree.cowSupport',
   'worktree.create',
   'worktree.forceDeleteBranch',
   // Read-only: the Bots section lists the workspaces a bot's workers made from its home.

@@ -11,10 +11,12 @@ type ComposerAsyncStateInput = Pick<
   | 'initialLinkedWorkItemSeed'
   | 'initialName'
   | 'initialRepoId'
+  | 'isProjectGroupTarget'
   | 'name'
   | 'newWorkspaceDraft'
   | 'note'
   | 'persistDraft'
+  | 'repoId'
   | 'selectedRepo'
   | 'selectedRepoConnectionId'
   | 'selectedRepoHookContextKey'
@@ -34,6 +36,7 @@ import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/components/c
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
 import { getRepoSetupAgentStartupPolicy } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
+import { useWorktreeCowCopySupport } from './workspace-target/use-worktree-cow-copy'
 import type {
   SmartGitHubPrStartPointSelection,
   SmartSourceSelection
@@ -50,10 +53,12 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     initialLinkedWorkItemSeed,
     initialName,
     initialRepoId,
+    isProjectGroupTarget,
     name,
     newWorkspaceDraft,
     note,
     persistDraft,
+    repoId,
     selectedRepo,
     selectedRepoConnectionId,
     selectedRepoHookContextKey,
@@ -123,7 +128,15 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
 
   const [sparseEnabled, setSparseEnabled] = useState(false)
 
-  const [refsCowCopyEnabled, setRefsCowCopyEnabled] = useState(false)
+  const { refsCowCopyEnabled, setRefsCowCopyEnabled, refsCowCopySupport } =
+    useWorktreeCowCopySupport({
+      advancedOpen,
+      repoId,
+      selectedRepo,
+      selectedRepoIsGit,
+      isProjectGroupTarget,
+      contextKey: selectedRepoHookContextKey
+    })
 
   const [sparseDirectories, setSparseDirectories] = useState('')
 
@@ -258,6 +271,7 @@ export function useComposerAsyncState(input: ComposerAsyncStateInput) {
     setSparseEnabled,
     refsCowCopyEnabled,
     setRefsCowCopyEnabled,
+    refsCowCopySupport,
     sparseDirectories,
     setSparseDirectories,
     sparseSelectedPresetId,

@@ -1,4 +1,5 @@
 import type { ComposerModel } from '../composer-model'
+import type { WorktreeCowCopySupport } from '@/lib/workspace/creation/worktree-cow-support-client'
 import type { ComposerAgentRows } from './composer-agent-rows-target'
 
 export type ComposerCardSourceProps = Pick<
@@ -118,5 +119,6 @@ export type ComposerCardActionProps = {
   onSparseSelectPreset: ComposerModel['handleSparseSelectPreset']
   sparseControlsEnabled?: boolean
   refsCowCopyEnabled: boolean
+  refsCowCopySupport?: WorktreeCowCopySupport
   onRefsCowCopyChange: (enabled: boolean) => void
 }

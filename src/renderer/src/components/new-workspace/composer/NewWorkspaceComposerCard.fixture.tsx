@@ -5,6 +5,7 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import type { SparsePreset } from '../../../../../shared/worktree/create-types'
 import type { SetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { SetupAgentStartupPolicy } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { WorktreeCowCopySupport } from '@/lib/workspace/creation/worktree-cow-support-client'
 import NewWorkspaceComposerCard from './NewWorkspaceComposerCard'
 import type { ComposerSetupFailure } from './new-workspace-composer-card-props'
 
@@ -91,7 +92,8 @@ function ComposerDialogHarness({
   initialNote = '',
   initialParentId = null,
   setupFailure = null,
-  presets = PRESETS_32
+  presets = PRESETS_32,
+  refsCowCopySupport
 }: {
   repo?: Repo
   initialAdvancedOpen?: boolean
@@ -101,6 +103,7 @@ function ComposerDialogHarness({
   initialParentId?: string | null
   setupFailure?: ComposerSetupFailure | null
   presets?: SparsePreset[]
+  refsCowCopySupport?: WorktreeCowCopySupport
 }): React.JSX.Element {
   const [name, setName] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen)
@@ -186,6 +189,8 @@ function ComposerDialogHarness({
         sparsePresets={presets}
         sparseSelectedPresetId={sparseSelectedPresetId}
         onSparseSelectPreset={(preset) => setSparseSelectedPresetId(preset?.id ?? null)}
+        refsCowCopySupport={refsCowCopySupport}
+        onRefsCowCopyChange={refsCowCopySupport ? () => {} : undefined}
       />
     </div>
   )
@@ -253,5 +258,36 @@ export const nestUnderPicker32Items = defineFixture({
     const trigger = frame.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')
     trigger?.click()
     await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+})
+
+export const cowCopyUnavailable = defineFixture({
+  width: 512,
+  store: {
+    repos: [REPO],
+    worktreesByRepo: { [REPO.id]: WORKTREES_32 },
+    sparsePresetsByRepo: { [REPO.id]: PRESETS_32 },
+    sparsePresetsLoadStatusByRepo: { [REPO.id]: 'loaded' }
+  },
+  render: () => (
+    <ComposerDialogHarness
+      refsCowCopySupport={{
+        status: 'unavailable',
+        reason: 'Source and target volumes are not the same.'
+      }}
+    />
+  ),
+  interact: async (frame) => {
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    const moreButton = Array.from(frame.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => /more options|更多/i.test(button.textContent ?? '')
+    )
+    moreButton?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const content = frame.querySelector<HTMLElement>('[data-workspace-composer-root="true"] > div')
+    if (content) {
+      content.scrollTop = content.scrollHeight
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80))
   }
 })

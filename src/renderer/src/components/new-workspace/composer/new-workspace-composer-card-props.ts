@@ -24,6 +24,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { WorktreeCowCopySupport } from '@/lib/workspace/creation/worktree-cow-support-client'
 
 import type { EphemeralVmRecipeOption } from '../run-target/run-target-options'
 
@@ -153,6 +154,7 @@ export type NewWorkspaceComposerCardProps = {
   onSparseSelectPreset: (preset: SparsePreset | null) => void
   sparseControlsEnabled?: boolean
   refsCowCopyEnabled?: boolean
+  refsCowCopySupport?: WorktreeCowCopySupport
   onRefsCowCopyChange?: (enabled: boolean) => void
   onAddProjectOverride?: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void

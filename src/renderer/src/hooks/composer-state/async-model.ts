@@ -9,6 +9,7 @@ import type { GitHubRepositoryIdentity } from '../../../../shared/github/reposit
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { IssueCommandReadResult } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { SmartSourceSelection } from './linked-work-items/source-selection-decisions'
+import type { WorktreeCowCopySupport } from '@/lib/workspace/creation/worktree-cow-support-client'
 
 export type ComposerAsyncModel = {
   yamlHooks: OrcaHooks | null
@@ -49,7 +50,8 @@ export type ComposerAsyncModel = {
   sparseEnabled: boolean
   setSparseEnabled: React.Dispatch<React.SetStateAction<boolean>>
   refsCowCopyEnabled: boolean
-  setRefsCowCopyEnabled: React.Dispatch<React.SetStateAction<boolean>>
+  setRefsCowCopyEnabled: (enabled: boolean) => void
+  refsCowCopySupport: WorktreeCowCopySupport
   sparseDirectories: string
   setSparseDirectories: React.Dispatch<React.SetStateAction<string>>
   sparseSelectedPresetId: string | null

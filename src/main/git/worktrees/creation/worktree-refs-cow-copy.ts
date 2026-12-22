@@ -1,17 +1,20 @@
-/** ReFS CoW worktree: register an empty linked worktree, then block-clone the source checkout into it. */
+/** CoW 工作树：注册空的链接工作树，再克隆源工作区内容。 */
 import { runProcess } from '@orca/process-host'
-import {
-  windowsPowerShellPath,
-  windowsSystem32Binary
-} from '@orca/process-host/windows-system-binary'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { readdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve, win32 } from 'node:path'
+import { join, resolve } from 'node:path'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { addWorktree } from './worktree-add'
+import {
+  cloneWorktreeWithApfs,
+  cowPathKey,
+  isCowPathWithin,
+  resolveCowDirectoryPath
+} from './worktree-apfs-cow-copy'
+import { probeWorktreeCowSupport } from './worktree-cow-support'
 import type { AddWorktreeOptions, AddWorktreeResult } from '../worktree-operation-options'
 
-const LOW_SPACE_BYTES = 10 * 1024 * 1024 * 1024
 const COPY_TIMEOUT_MS = 2 * 60 * 60_000
 const GIT_STEP_TIMEOUT_MS = 30 * 60_000
 
@@ -28,12 +31,13 @@ export type RefsCowWorktreeRequest = {
 export async function addRefsCowWorktree(
   request: RefsCowWorktreeRequest
 ): Promise<AddWorktreeResult> {
-  await assertRefsCowSupported(request)
+  const kind = await resolveRefsCowKind(request)
   const headOid = await readHeadOid(request.repoPath)
   const [nestedWorktrees, unityTempDirs] = await Promise.all([
     listNestedWorktreePaths(request.repoPath),
     listUnityTempPaths(request.repoPath)
   ])
+  const excludedPaths = [...nestedWorktrees, ...unityTempDirs, request.worktreePath]
   // No checkout: the copy supplies every file, so Git only registers the worktree and branch.
   const result = await addWorktree(
     request.repoPath,
@@ -45,11 +49,9 @@ export async function addRefsCowWorktree(
     request.options
   )
   try {
-    await robocopyWorkingTree(request.repoPath, request.worktreePath, [
-      ...nestedWorktrees,
-      ...unityTempDirs,
-      request.worktreePath
-    ])
+    await (kind === 'apfs'
+      ? cloneWorktreeWithApfs(request.repoPath, request.worktreePath, excludedPaths)
+      : robocopyWorkingTree(request.repoPath, request.worktreePath, excludedPaths))
     await materializeRefsCowCheckout(request, headOid)
   } catch (error) {
     await rollbackRefsCowWorktree(request)
@@ -61,8 +63,22 @@ export async function addRefsCowWorktree(
 /** CoW 复制完整的工作目录，无法与稀疏检出组合。 */
 export function assertRefsCowCreateCompatible(sparse: boolean): void {
   if (sparse) {
-    throw new Error('ReFS CoW copy cannot be combined with sparse checkout.')
+    throw new Error('CoW worktree copy cannot be combined with sparse checkout.')
   }
+}
+
+/** 调用方传入最终目标路径，由实际执行主机复查真实卷。 */
+async function resolveRefsCowKind(request: RefsCowWorktreeRequest): Promise<'apfs' | 'refs'> {
+  if (request.options.wslDistro) {
+    throw new Error(
+      'CoW worktree copy is only available for native Windows ReFS and macOS APFS projects, not WSL.'
+    )
+  }
+  const support = await probeWorktreeCowSupport(request.repoPath, request.worktreePath)
+  if (support.kind === null) {
+    throw new Error(support.reason ?? 'CoW worktree copy is unavailable on this filesystem.')
+  }
+  return support.kind
 }
 
 /** 以源提交建立索引，让 Git 更新差异并保留内容一致的块克隆文件。 */
@@ -85,66 +101,13 @@ async function materializeRefsCowCheckout(request: RefsCowWorktreeRequest, sourc
   await gitExecFileAsync(['clean', '-fd'], gitOptions)
 }
 
-async function assertRefsCowSupported(request: RefsCowWorktreeRequest): Promise<void> {
-  if (process.platform !== 'win32' || request.options.wslDistro) {
-    throw new Error('ReFS CoW copy is only available for native Windows projects.')
-  }
-  const sourceDrive = driveLetterOf(request.repoPath)
-  const targetDrive = driveLetterOf(request.worktreePath)
-  if (!sourceDrive || !targetDrive) {
-    throw new Error('ReFS CoW copy requires drive-letter paths for the project and workspace.')
-  }
-  if (sourceDrive !== targetDrive) {
-    throw new Error(
-      `ReFS CoW copy needs the workspace on the same volume as the project (${sourceDrive}:), but it would be created on ${targetDrive}:. Change the workspace directory setting.`
-    )
-  }
-  const volume = await readVolumeInfo(sourceDrive)
-  if (volume.fileSystem.toLowerCase() !== 'refs') {
-    throw new Error(
-      `ReFS CoW copy needs a ReFS volume; ${sourceDrive}: is ${volume.fileSystem || 'unknown'}.`
-    )
-  }
-  if (volume.freeBytes < LOW_SPACE_BYTES) {
-    const gib = (volume.freeBytes / 1024 ** 3).toFixed(2)
-    throw new Error(
-      `ReFS CoW copy refused: only ${gib} GiB free on ${sourceDrive}:. Files that cannot be block-cloned may need full space.`
-    )
-  }
-}
-
-function driveLetterOf(path: string): string | null {
-  const match = /^([A-Za-z]):/.exec(win32.resolve(path))
-  return match ? match[1].toUpperCase() : null
-}
-
-async function readVolumeInfo(drive: string): Promise<{ fileSystem: string; freeBytes: number }> {
-  const script = `$v = Get-Volume -DriveLetter ${drive}; [pscustomobject]@{ fs = $v.FileSystem; free = $v.SizeRemaining } | ConvertTo-Json -Compress`
-  const { stdout, code } = await runProcess({
-    program: windowsPowerShellPath(),
-    args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
-    timeoutMs: 60_000
-  })
-  if (code !== 0) {
-    throw new Error(`Could not read the file system of ${drive}:.`)
-  }
-  const parsed: unknown = JSON.parse(stdout.trim())
-  const record = typeof parsed === 'object' && parsed !== null ? parsed : {}
-  const fileSystem = 'fs' in record ? record.fs : undefined
-  const freeBytes = 'free' in record ? record.free : undefined
-  return {
-    fileSystem: typeof fileSystem === 'string' ? fileSystem : '',
-    freeBytes: typeof freeBytes === 'number' ? freeBytes : 0
-  }
-}
-
 async function readHeadOid(repoPath: string): Promise<string> {
   const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', 'HEAD^{commit}'], {
     cwd: repoPath
   })
   const oid = stdout.trim()
   if (!oid) {
-    throw new Error('ReFS CoW copy needs the project to have at least one commit.')
+    throw new Error('CoW worktree copy needs the project to have at least one commit.')
   }
   return oid
 }
@@ -154,15 +117,16 @@ async function listNestedWorktreePaths(repoPath: string): Promise<string[]> {
   const { stdout } = await gitExecFileAsync(['worktree', 'list', '--porcelain'], {
     cwd: repoPath
   })
-  const root = win32.resolve(repoPath).toLowerCase()
-  return stdout
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith('worktree '))
-    .map((line) => win32.resolve(line.slice('worktree '.length)))
-    .filter((path) => {
-      const lower = path.toLowerCase()
-      return lower !== root && lower.startsWith(`${root}\\`)
-    })
+  const root = await resolveCowDirectoryPath(repoPath)
+  const paths = await Promise.all(
+    stdout
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('worktree '))
+      .map((line) => resolveCowDirectoryPath(line.slice('worktree '.length)))
+  )
+  return paths.filter(
+    (path) => cowPathKey(path) !== cowPathKey(root) && isCowPathWithin(root, path)
+  )
 }
 
 /** 识别仓库根目录及一级子目录中的 Unity 工程，避开 Editor 持有的临时文件。 */
@@ -176,7 +140,7 @@ async function listUnityTempPaths(repoPath: string): Promise<string[]> {
   ]
   const tempPaths = await Promise.all(
     roots.map(async (root) => {
-      const marker = win32.join(repoPath, root, 'ProjectSettings', 'ProjectVersion.txt')
+      const marker = join(repoPath, root, 'ProjectSettings', 'ProjectVersion.txt')
       const version = await stat(marker).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
           throw error
@@ -189,7 +153,7 @@ async function listUnityTempPaths(repoPath: string): Promise<string[]> {
       return root ? `${root}/Temp` : 'Temp'
     })
   )
-  const candidates = tempPaths.filter((path) => path !== null)
+  const candidates = tempPaths.filter((path): path is string => path !== null)
   if (candidates.length === 0) {
     return []
   }
@@ -204,7 +168,7 @@ async function listUnityTempPaths(repoPath: string): Promise<string[]> {
       const lower = path.toLowerCase()
       return !trackedPaths.some((tracked) => tracked === lower || tracked.startsWith(`${lower}/`))
     })
-    .map((path) => win32.resolve(repoPath, path))
+    .map((path) => resolve(repoPath, path))
 }
 
 async function robocopyWorkingTree(
@@ -214,8 +178,8 @@ async function robocopyWorkingTree(
 ): Promise<void> {
   const logPath = join(tmpdir(), `orca-refs-cow-${Date.now()}.log`)
   const args = [
-    win32.resolve(source),
-    win32.resolve(destination),
+    resolve(source),
+    resolve(destination),
     '/E',
     '/COPY:DAT',
     '/DCOPY:DAT',
@@ -228,7 +192,7 @@ async function robocopyWorkingTree(
     // The linked worktree's own `.git` file must survive; the source's Git dir must not be copied.
     '/XD',
     '.git',
-    ...excludedDirs.map((dir) => win32.resolve(dir)),
+    ...excludedDirs.map((dir) => resolve(dir)),
     '/XF',
     '.git',
     `/LOG:${logPath}`
@@ -241,7 +205,7 @@ async function robocopyWorkingTree(
   // Robocopy exit codes 0-7 report success variants; 8 and above mean some files failed.
   if (code === null || code >= 8) {
     throw new Error(
-      `ReFS CoW copy failed (robocopy exit code ${code ?? 'timeout'}). Log: ${logPath}`
+      `CoW worktree copy failed (robocopy exit code ${code ?? 'timeout'}). Log: ${logPath}`
     )
   }
 }
