@@ -1,12 +1,16 @@
-import type { TeamPlan } from './team-plan-types'
+import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
+import type { OrchestrationDb } from '../db/orchestration-db'
+import { summarizeTeamConversations, teamConversations } from './team-conversation'
+import type { TeamPlan, TeamSessionBinding } from './team-plan-types'
 
-/** 恢复调度只需要成员和进度，完整报告与历次尝试留到验收时读取。 */
-export function summarizeTeamPlan(plan: TeamPlan) {
+/** 摘要只留调度所需进度；总览把冻结团队提到顶层一次，避免每个计划重复完整名单。 */
+export function summarizeTeamPlan(plan: TeamPlan, options: { includeTeam?: boolean } = {}) {
+  const { includeTeam = true } = options
   return {
     id: plan.id,
     revision: plan.revision,
     status: plan.status,
-    team: plan.team,
+    ...(includeTeam ? { team: plan.team } : {}),
     steps: plan.steps.map(({ key, memberId, taskId, attempt, status }) => ({
       key,
       memberId,
@@ -14,6 +18,66 @@ export function summarizeTeamPlan(plan: TeamPlan) {
       attempt,
       status
     }))
+  }
+}
+
+/** 只接受当前会话与工作区的有效冻结团队绑定。 */
+export function boundTeamForSession(
+  binding: TeamSessionBinding | null,
+  sessionId: string,
+  workspaceId: string
+): RepoAgentTeam | undefined {
+  return binding?.mode === 'team' &&
+    binding.team &&
+    binding.sessionId === sessionId &&
+    binding.workspaceId === workspaceId
+    ? binding.team
+    : undefined
+}
+
+/** 摘要只列未关闭计划；旧会话无绑定时沿用自有计划里冻结的名单，不读取当前项目配置。 */
+export function summaryTeam(
+  binding: TeamSessionBinding | null,
+  plans: readonly TeamPlan[],
+  sessionId: string,
+  workspaceId: string,
+  hasDispatch: boolean
+) {
+  if (hasDispatch) {
+    return undefined
+  }
+  return binding
+    ? boundTeamForSession(binding, sessionId, workspaceId)
+    : (plans.find((plan) => plan.status === 'active')?.team ?? plans.at(-1)?.team)
+}
+
+export function summarizeTeamPlans(plans: readonly TeamPlan[]) {
+  return plans
+    .filter((plan) => plan.status === 'active')
+    .map((plan) => summarizeTeamPlan(plan, { includeTeam: false }))
+}
+
+/** 无 planId 摘要只读未关闭计划、顶层冻结团队与当前轮复用来源。 */
+export function summarizeTeamInspect(
+  db: OrchestrationDb,
+  planId: string | undefined,
+  plans: readonly TeamPlan[],
+  owned: readonly TeamPlan[],
+  binding: TeamSessionBinding | null,
+  caller: { sessionId: string; workspaceId: string },
+  hasDispatch: boolean
+) {
+  if (planId) {
+    return {
+      plans: plans.map((plan) => summarizeTeamPlan(plan)),
+      conversations: teamConversations(db, owned)
+    }
+  }
+  const team = summaryTeam(binding, owned, caller.sessionId, caller.workspaceId, hasDispatch)
+  return {
+    plans: summarizeTeamPlans(plans),
+    conversations: summarizeTeamConversations(db, owned),
+    ...(team ? { team } : {})
   }
 }
 

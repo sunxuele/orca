@@ -83,9 +83,13 @@ after it settled, so the returned revisions are current.
 { "operation": "inspect", "view": "summary" }
 ```
 
-The summary returns each plan's `id`, `revision`, `status`, `team` and steps (`key`, `memberId`,
-`taskId`, `attempt`, `status`), plus the usual `conversations` and optional top-level `team`.
-It skips report bodies, errors, objectives, reviews and earlier attempts.
+Without `planId`, the summary returns only unclosed (`active`) plans with `id`, `revision`, `status`,
+and steps (`key`, `memberId`, `taskId`, `attempt`, `status`); closed plans are omitted. The frozen
+`team` appears once at top level rather than on each plan. `conversations` lists only each step's
+current attempt as `{ planId, stepKey, memberId, dispatchId }`; eligibility and ownership checks are
+unchanged, and earlier attempts remain available in full view. The summary skips report bodies,
+errors, objectives, reviews and earlier attempts. With `planId`, the summary still returns that one
+plan with its `team` and all of its conversation references.
 
 For a step notification or review, use `{ "operation": "inspect", "planId": "<plan ID>" }`.
 It returns the plan's latest `revision`, `team`, `objective`, and steps with `execution`/reuse
@@ -104,16 +108,19 @@ Omitting both `planId` and `view` still returns all visible plans in full. The f
 - `conversations`: completed dispatches the coordinator may continue, each with `planId`, `stepKey`,
   `memberId`, `taskId`, `dispatchId`, and `sessionId`. Orca lists only sources that pass the same
   eligibility check as a dispatch: the conversation is recoverable on this host, its terminal is not
-  busy, and no newer dispatch supersedes it. A worker's inspect sees the plan state but not
-  conversations it does not own.
+  busy, and no newer dispatch supersedes it. This full shape includes earlier attempts; the
+  no-`planId` summary uses the slimmer current-attempt form described above. A worker's inspect sees
+  the plan state but not conversations it does not own.
 
-When the caller is a team-bound coordinator, supplies no `planId`, and has no plans in this
-conversation, the result also carries a top-level `team`: the frozen roster (member IDs,
-responsibilities, models, and `maxParallelSteps`) captured when the conversation started. Use it to
-recover member IDs after context compaction without reading current repository settings. The
-top-level `team` is omitted once a plan exists or when `planId` is supplied; each plan keeps its own
+When the caller is a team-bound coordinator without an active dispatch and supplies no `planId`, the
+summary carries a top-level `team`: the frozen roster (member IDs, responsibilities, models, and
+`maxParallelSteps`) captured when the conversation started. It comes from the persisted session
+binding even while plans are open or after every plan is closed, so member IDs can be restored after
+context compaction without reading current repository settings; legacy sessions without a binding
+use the frozen team snapshot in their own plans. The full no-`planId` view also carries the
+top-level `team` when no plans exist, but omits it once a plan exists; each full plan keeps its own
 `team` snapshot. Workers, unbound conversations, and conversations started without a team never
-receive it.
+receive a top-level `team`.
 
 Use this output to choose the plan, step, task, dispatch, and revision for the next operation. A
 revision conflict means another write landed: inspect again and rebuild the operation from the new

@@ -27,12 +27,16 @@ import type { OrchestrationSessionCaller } from '../addressing/orchestration-cal
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { requirePlanTeam } from './team-session-binding'
 import { teamConversations } from './team-conversation'
-import { projectTeamPlanForReview, summarizeTeamPlan } from './team-inspect-summary'
+import {
+  boundTeamForSession,
+  projectTeamPlanForReview,
+  summarizeTeamInspect
+} from './team-inspect-summary'
 
 export type TeamInspectResult = {
   plans: TeamPlan[]
   conversations: ReturnType<typeof teamConversations>
-  /** 已绑定但尚无计划的主控取回冻结名单；其它调用不附加。 */
+  /** 已绑定主控在无 planId 摘要中取回冻结名单；完整查看只在尚无计划时附加。 */
   team?: RepoAgentTeam
 }
 
@@ -97,23 +101,28 @@ export async function executeTeamOperation(
     )
     const owned = current.filter((plan) => plan.sessionId === caller.sessionId)
     const binding =
-      operation.planId === undefined && current.length === 0 && !dispatch
+      operation.planId === undefined &&
+      !dispatch &&
+      (operation.view === 'summary' || current.length === 0)
         ? readTeamSessionBinding(db, caller.sessionId)
         : null
-    const team =
-      binding?.mode === 'team' &&
-      binding.team &&
-      binding.sessionId === caller.sessionId &&
-      binding.workspaceId === caller.workspaceId
-        ? binding.team
-        : undefined
+    const boundTeam = boundTeamForSession(binding, caller.sessionId, caller.workspaceId)
+    if (operation.view === 'summary') {
+      return summarizeTeamInspect(
+        db,
+        operation.planId,
+        current,
+        owned,
+        binding,
+        caller,
+        Boolean(dispatch)
+      )
+    }
+    const team = operation.planId === undefined && current.length === 0 ? boundTeam : undefined
     const result: TeamInspectResult = {
       plans: current,
       conversations: teamConversations(db, owned),
       ...(team ? { team } : {})
-    }
-    if (operation.view === 'summary') {
-      return { ...result, plans: current.map(summarizeTeamPlan) }
     }
     // 指定 planId 默认返回精简审核视图；显式 view full 或无 planId 保留完整计划。
     return operation.view === 'full' || !operation.planId

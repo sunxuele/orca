@@ -34,6 +34,19 @@ export function teamConversations(db: OrchestrationDb, plans: readonly TeamPlan[
   )
 }
 
+/** 摘要只列每步当前轮次的可复用来源，并裁剪为复用定位所需字段，历史来源留给完整查看。 */
+export function summarizeTeamConversations(db: OrchestrationDb, plans: readonly TeamPlan[]) {
+  const currentTaskIds = new Set(plans.flatMap((plan) => plan.steps.map((step) => step.taskId)))
+  return teamConversations(db, plans)
+    .filter((row) => currentTaskIds.has(row.taskId))
+    .map(({ planId, stepKey, memberId, dispatchId }) => ({
+      planId,
+      stepKey,
+      memberId,
+      dispatchId
+    }))
+}
+
 /** 复用只接受已解析的团队来源，并由既有 Worker 生命周期继续该会话。 */
 export function selectedTeamFollowUp(
   plan: TeamPlan,

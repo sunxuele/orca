@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { spelledProviderTimelineItemKey } from '../../../shared/agent-session/journal/provider-timeline-item-key'
-import { PROJECT_AGENT_TEAM_COMPACTION_REMINDER } from '../../../shared/orchestration/agent-team-prompt'
+import { projectAgentTeamCompactionReminder } from '../../../shared/orchestration/agent-team-prompt'
 import type { TeamSessionBinding } from '../../runtime/orchestration/team/team-plan-types'
 import type { StructuredAgentSessionTurnContext } from './structured-agent-session-turn-context'
 
@@ -240,7 +240,7 @@ export function withTeamCoordinatorCompactionReminder(
         return null
       }
       return {
-        text: PROJECT_AGENT_TEAM_COMPACTION_REMINDER,
+        text: projectAgentTeamCompactionReminder(binding.team.coordinator.responsibility),
         instructionsKey: key,
         given: () => {}
       }

@@ -18,7 +18,7 @@ import {
   agentSessionMessagePayload,
   agentSessionSendBodyFingerprint
 } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { PROJECT_AGENT_TEAM_COMPACTION_REMINDER } from '../../../../../shared/orchestration/agent-team-prompt'
+import { projectAgentTeamCompactionReminder } from '../../../../../shared/orchestration/agent-team-prompt'
 import type { RepoAgentTeam } from '../../../../../shared/repository/repo-agent-team'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
 import { readAntigravityTeamCompactionId } from '../../../../antigravity/antigravity-team-compaction'
@@ -59,6 +59,8 @@ type BindingKind = 'team' | 'worker' | 'normal'
 type Provider = 'codex' | 'claude' | 'dsh' | 'antigravity'
 type SourceState = { journal: string | null; automatic: string | null }
 const ACP_PROVIDERS: ReadonlySet<Provider> = new Set(['dsh', 'antigravity'])
+const COORDINATOR_RESPONSIBILITY = 'review architecture and dispatch fixes'
+const COMPACTION_REMINDER = projectAgentTeamCompactionReminder(COORDINATOR_RESPONSIBILITY)
 
 const MAIL: AgentMessageSource = {
   kind: 'agent',
@@ -92,7 +94,7 @@ function teamBinding(
   const team: RepoAgentTeam = {
     coordinator: {
       agent: provider === 'agy' ? 'antigravity' : provider,
-      responsibility: 'Coordinate the team.'
+      responsibility: COORDINATOR_RESPONSIBILITY
     },
     workers: [
       {
@@ -336,9 +338,12 @@ it.each(['codex', 'claude', 'dsh', 'antigravity'] as const)(
     expect(receiptKey.length).toBeLessThanOrEqual(128)
 
     const reminded = await sendAndWait(current, 'after compaction')
-    expect(dispatchedText(current, reminded)).toBe(
-      `${PROJECT_AGENT_TEAM_COMPACTION_REMINDER}\n\nafter compaction`
-    )
+    const reminderText = dispatchedText(current, reminded)
+    expect(reminderText).toBe(`${COMPACTION_REMINDER}\n\nafter compaction`)
+    expect(reminderText).toContain(COORDINATOR_RESPONSIBILITY)
+    expect(reminderText).toContain('"operation":"inspect","view":"summary"')
+    expect(reminderText).not.toContain('11111111-1111-4111-8111-111111111111')
+    expect(reminderText).not.toContain('Do the work.')
     await eventually(() =>
       expect(current.store.getRecord(SESSION)?.instructionsKey).toBe(receiptKey)
     )
@@ -356,7 +361,7 @@ it.each(['codex', 'claude', 'dsh', 'antigravity'] as const)(
     expect(items.find((item) => item.itemId === agentJournalSubmissionKey(reminded))?.body).toEqual(
       hostTestMessage('after compaction')
     )
-    expect(JSON.stringify(items)).not.toContain(PROJECT_AGENT_TEAM_COMPACTION_REMINDER)
+    expect(JSON.stringify(items)).not.toContain(COMPACTION_REMINDER)
 
     const quiet = await sendAndWait(current, 'ordinary follow-up')
     expect(dispatchedText(current, quiet)).toBe('ordinary follow-up')
@@ -375,7 +380,7 @@ it.each(['codex', 'claude', 'dsh', 'antigravity'] as const)(
     expect(secondKey).not.toBe(receiptKey)
     const second = await sendAndWait(current, 'after second compaction')
     expect(dispatchedText(current, second)).toBe(
-      `${PROJECT_AGENT_TEAM_COMPACTION_REMINDER}\n\nafter second compaction`
+      `${COMPACTION_REMINDER}\n\nafter second compaction`
     )
     await eventually(async () => {
       const key = current.store.getRecord(SESSION)?.instructionsKey
@@ -405,9 +410,7 @@ it('retries the reminder after a rejected handover until the provider takes it',
     )
   })
   const failed = await sendAndWait(current, 'first attempt')
-  expect(dispatchedText(current, failed)).toBe(
-    `${PROJECT_AGENT_TEAM_COMPACTION_REMINDER}\n\nfirst attempt`
-  )
+  expect(dispatchedText(current, failed)).toBe(`${COMPACTION_REMINDER}\n\nfirst attempt`)
   await eventually(async () =>
     expect((await current.submission(failed))?.dispatchState).toBe('rejected')
   )
@@ -415,9 +418,7 @@ it('retries the reminder after a rejected handover until the provider takes it',
   await waitIdle(current)
 
   const retry = await sendAndWait(current, 'retry after refusal')
-  expect(dispatchedText(current, retry)).toBe(
-    `${PROJECT_AGENT_TEAM_COMPACTION_REMINDER}\n\nretry after refusal`
-  )
+  expect(dispatchedText(current, retry)).toBe(`${COMPACTION_REMINDER}\n\nretry after refusal`)
   await eventually(() => expect(current.store.getRecord(SESSION)?.instructionsKey).toBe(receiptKey))
   expect(await current.journal().reads.submissionBody(retry)).toEqual(
     hostTestMessage('retry after refusal')
@@ -542,9 +543,7 @@ it('leaves mailbox wakes, commands and non-word input alone, then reminds the ne
 
   const eligible = await sendAndWait(current, 'the eligible turn')
   expect(compactionReads).toBe(afterConfirmedReads + 1)
-  expect(dispatchedText(current, eligible)).toBe(
-    `${PROJECT_AGENT_TEAM_COMPACTION_REMINDER}\n\nthe eligible turn`
-  )
+  expect(dispatchedText(current, eligible)).toBe(`${COMPACTION_REMINDER}\n\nthe eligible turn`)
   await eventually(() =>
     expect(current.store.getRecord(SESSION)?.instructionsKey).toBe(
       teamCompactionReminderKey(agentJournalSubmissionKey('compaction-exclusions'))
@@ -604,7 +603,7 @@ it('reminds a zcode team coordinator from a confirmed compaction row', async () 
       hostTestOperationId()
     )
   ).toEqual({
-    text: PROJECT_AGENT_TEAM_COMPACTION_REMINDER,
+    text: COMPACTION_REMINDER,
     instructionsKey: teamCompactionReminderKey(itemId),
     given: expect.any(Function)
   })
@@ -641,7 +640,7 @@ it('reminds once from a completed DSH v4 log compaction on the real host path', 
   const receiptKey = teamCompactionReminderKey('compaction:dsh-compaction-1')
   const reminded = await sendAndWait(current, 'after DSH v4 compaction')
   expect(dispatchedText(current, reminded)).toBe(
-    `${PROJECT_AGENT_TEAM_COMPACTION_REMINDER}\n\nafter DSH v4 compaction`
+    `${COMPACTION_REMINDER}\n\nafter DSH v4 compaction`
   )
   await eventually(() => expect(current.store.getRecord(SESSION)?.instructionsKey).toBe(receiptKey))
   await settleAndIdle(current, reminded, 'dsh-compaction', 'dsh')
@@ -786,9 +785,7 @@ it.each(['dsh', 'antigravity'] as const)(
     await settleAndIdle(current, prompt.id, 'compaction', provider)
 
     const next = await sendAndWait(current, 'after compaction')
-    expect(dispatchedText(current, next)).toBe(
-      `${PROJECT_AGENT_TEAM_COMPACTION_REMINDER}\n\nafter compaction`
-    )
+    expect(dispatchedText(current, next)).toBe(`${COMPACTION_REMINDER}\n\nafter compaction`)
     await waitIdle(current)
   }
 )
