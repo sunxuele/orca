@@ -832,7 +832,11 @@ import {
 } from './orchestration/orchestration-worker-release-schemas-params'
 import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
-import { TeamCallParams, TeamRerunParams } from './orchestration/team-params'
+import {
+  TeamCallParams,
+  TeamRerunParams,
+  TeamSessionRemapParams
+} from './orchestration/team-params'
 import {
   PairedServerAskDecideParams,
   PairedServerAskListParams,
@@ -2226,6 +2230,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.team': TeamCallParams,
   'orchestration.teamPlans': null,
   'orchestration.teamRerun': TeamRerunParams,
+  'orchestration.teamSessionRemap': TeamSessionRemapParams,
   'orchestration.teamStepHistory': TeamStepHistoryRequestState,
   'orchestration.workerAbandon': WorkerDispatchParams,
   'orchestration.workerApprovalsSubscribe': WorkerApprovalsSubscribeParams,

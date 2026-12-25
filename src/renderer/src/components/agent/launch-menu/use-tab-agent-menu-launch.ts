@@ -20,8 +20,17 @@ import {
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
-import { resolveAgentMenuTeamLaunch, type AgentTeamSelection } from '@/lib/project-agent-team'
+import {
+  resolveAgentMenuTeamLaunch,
+  resolveAgentTeamLaunch,
+  type AgentTeamSelection
+} from '@/lib/project-agent-team'
 import { agentTeamLaunchArgs } from '@/lib/agent-session/launch/agent-team-launch-args'
+import { resolveRemoteTeamLaunchSafely } from '@/lib/agent-session/launch/remote-team-launch'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import type { RepoAgentTeam } from '../../../../../shared/repository/repo-agent-team'
+import type { AgentTeamTemplate } from '../../../../../shared/repository/agent-team-template'
 import { useWorktreeAgentTeamTemplates } from '@/lib/agent-team-host-support'
 import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
 
@@ -101,86 +110,112 @@ export function useTabAgentMenuLaunch({
         return false
       }
       const { team, launchTeam } = teamLaunch
-      const agent = team?.coordinator.agent ?? row.agent
-      const entry = getCatalogEntry(agent)
-      const label = entry?.label ?? agent
-      const result = launchAgentInNewTabWithOutcome({
-        requestId: createNonSecureContextUuid(),
-        focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(team
-          ? agentTeamLaunchArgs({
-              team,
-              worktreeId,
-              executionHostId: row.executionHostId,
-              prompt,
-              draftPrompt: draft?.prompt
-            })
-          : row.kind === 'chat' || row.kind === 'cli'
-            ? {
-                requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
-                selectedExecutionHostId: row.executionHostId
-              }
-            : {}),
-        agent,
-        ...(draft && !team
-          ? agentPickerFreshLaunchInputs(
-              draft,
-              {
-                surface: row.kind === 'chat' ? 'chat' : 'terminal',
-                executionHostId: row.executionHostId
-              },
-              pickerEntry
-            )
-          : {}),
-        worktreeId,
-        groupId,
-        ...(launchTeam ? { agentTeam: launchTeam } : {}),
-        // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
-        ...(team
-          ? {}
-          : prompt !== undefined
-            ? { prompt }
-            : draft?.prompt
-              ? { prompt: draft.prompt }
+      const startLaunch = (
+        launchTeamToUse: RepoAgentTeam | null,
+        teamSelectionToUse: AgentTeamSelection | null,
+        agentTeamTemplate?: AgentTeamTemplate
+      ): boolean | Promise<boolean> => {
+        const agent = launchTeamToUse?.coordinator.agent ?? row.agent
+        const entry = getCatalogEntry(agent)
+        const label = entry?.label ?? agent
+        const result = launchAgentInNewTabWithOutcome({
+          requestId: createNonSecureContextUuid(),
+          focusIntent: captureNativeChatComposerFocusIntent(),
+          ...(launchTeamToUse
+            ? agentTeamLaunchArgs({
+                team: launchTeamToUse,
+                worktreeId,
+                executionHostId: row.executionHostId,
+                prompt,
+                draftPrompt: draft?.prompt
+              })
+            : row.kind === 'chat' || row.kind === 'cli'
+              ? {
+                  requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+                  selectedExecutionHostId: row.executionHostId
+                }
               : {}),
-        ...(team || promptDelivery === undefined ? {} : { promptDelivery }),
-        ...(launchSource !== undefined ? { launchSource } : {}),
-        ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
-        // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
-        ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
-      })
-      if (!result || 'refused' in result) {
-        return false
-      }
-      if (onPromptHandedOff && result.promptDeliveryResult) {
-        const outcome = newAgentPromptOutcome({ delivery: result.promptDeliveryResult })
-        onPromptHandedOff(outcome)
-        // The notes keep the text, so they say once why it did not go, as a send to a chat does.
-        void outcome.then(({ failure }) => {
-          if (failure) {
-            toast.error(
-              translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
-                value0: label
-              }),
-              {
-                description: activeAgentNotesSendFailureMessage(failure.status, {
-                  explicitTarget: true,
-                  code: failure.code
-                })
-              }
-            )
-          }
+          agent,
+          ...(draft && !launchTeamToUse
+            ? agentPickerFreshLaunchInputs(
+                draft,
+                {
+                  surface: row.kind === 'chat' ? 'chat' : 'terminal',
+                  executionHostId: row.executionHostId
+                },
+                pickerEntry
+              )
+            : {}),
+          worktreeId,
+          groupId,
+          ...(teamSelectionToUse ? { agentTeam: teamSelectionToUse } : {}),
+          ...(agentTeamTemplate ? { agentTeamTemplate } : {}),
+          // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
+          ...(launchTeamToUse
+            ? {}
+            : prompt !== undefined
+              ? { prompt }
+              : draft?.prompt
+                ? { prompt: draft.prompt }
+                : {}),
+          ...(launchTeamToUse || promptDelivery === undefined ? {} : { promptDelivery }),
+          ...(launchSource !== undefined ? { launchSource } : {}),
+          ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
+          // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
+          ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
         })
+        if (!result || 'refused' in result) {
+          return false
+        }
+        if (onPromptHandedOff && result.promptDeliveryResult) {
+          const outcome = newAgentPromptOutcome({ delivery: result.promptDeliveryResult })
+          onPromptHandedOff(outcome)
+          // The notes keep the text, so they say once why it did not go, as a send to a chat does.
+          void outcome.then(({ failure }) => {
+            if (failure) {
+              toast.error(
+                translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
+                  value0: label
+                }),
+                {
+                  description: activeAgentNotesSendFailureMessage(failure.status, {
+                    explicitTarget: true,
+                    code: failure.code
+                  })
+                }
+              )
+            }
+          })
+        }
+        if (result.surface.kind === 'local-chat') {
+          onFocusChat?.(result.surface.tabId)
+        } else if (result.surface.kind !== 'local-terminal') {
+          onFocusHostTerminal?.()
+        } else {
+          onFocusTerminal(result.surface.tabId)
+        }
+        // A setup submission waits for actual prompt ownership, not just surface dispatch.
+        return !draft?.prompt || agentLaunchPromptOwnership(result.promptDeliveryResult)
       }
-      if (result.surface.kind === 'local-chat') {
-        onFocusChat?.(result.surface.tabId)
-      } else if (result.surface.kind !== 'local-terminal') {
-        onFocusHostTerminal?.()
-      } else {
-        onFocusTerminal(result.surface.tabId)
+
+      if (!team || !launchTeam) {
+        return startLaunch(team, launchTeam)
       }
-      // A setup submission waits for actual prompt ownership, not just surface dispatch.
-      return !draft?.prompt || agentLaunchPromptOwnership(result.promptDeliveryResult)
+      const hostId = row.executionHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
+      const target = hostId ? structuredAgentSessionTargetForHost(hostId) : null
+      if (target?.kind !== 'environment') {
+        return startLaunch(team, launchTeam)
+      }
+      const resolved = resolveAgentTeamLaunch(state, worktreeId, launchTeam)
+      return resolveRemoteTeamLaunchSafely({
+        target,
+        worktreeId,
+        team,
+        selection: launchTeam,
+        template: resolved?.template ?? null
+      }).then((mapped) =>
+        mapped ? startLaunch(mapped.team, mapped.selection, mapped.template) : false
+      )
     },
     [
       worktreeId,

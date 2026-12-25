@@ -9,6 +9,7 @@ import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktr
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { ClosedTerminalTabTombstonesByTabId } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { PendingWorktreeCreation } from '../creation/pending-worktree-creation'
+import type { ResolvedRemoteTeamLaunch } from '@/lib/agent-session/launch/remote-team-launch'
 
 export type WorktreeActivationStore = Partial<WorktreeRuntimeOwnerState> & {
   tabsByWorktree: Record<string, { id: string }[]>
@@ -69,6 +70,8 @@ export type InitialTerminalOptions = {
   /** The user deliberately opened this workspace with no surface choice, so it may open their
    *  default agent chat instead of a bare shell. */
   seedUserDefaultSurface?: boolean
+  /** A paired-remote default team already confirmed for this seed; null means mapping was cancelled. */
+  defaultChatTeam?: ResolvedRemoteTeamLaunch | null
   initialCwd?: string
   /** The host a create targeted: a same-path twin on another host cannot make the owner ambiguous. */
   executionHostId?: ExecutionHostId

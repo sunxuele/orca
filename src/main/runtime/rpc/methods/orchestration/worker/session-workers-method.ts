@@ -58,12 +58,22 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SessionWorkersParams,
-    handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
-      workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
-      ...(params.includeTasks ? { tasks: readSessionTasks(runtime, params.session) } : {}),
-      team: readTeamSessionBinding(runtime.getOrchestrationDb(), params.session)?.team ?? null,
-      workerNotices: true
-    })
+    handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => {
+      const binding = readTeamSessionBinding(runtime.getOrchestrationDb(), params.session)
+      return {
+        workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
+        ...(params.includeTasks ? { tasks: readSessionTasks(runtime, params.session) } : {}),
+        team: binding?.team ?? null,
+        ...(binding
+          ? {
+              workspaceId: binding.workspaceId,
+              provider: binding.provider,
+              templateId: binding.templateId ?? null
+            }
+          : {}),
+        workerNotices: true
+      }
+    }
   })
 ]
 

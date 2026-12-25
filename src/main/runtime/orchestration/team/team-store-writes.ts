@@ -1,14 +1,21 @@
 // Worker-only: team plan and session-binding writes share the lifecycle transaction with their
 // read-back checks, so only the worker thread opens the synchronous SQLite connection for them.
+import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
+import type { TeamSessionRemapResult } from '../../../../shared/rpc-contract/orchestration/team-params'
+import type { TeamRemapResult } from '../db/reader-worker/orchestration-writer-protocol'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 import type { TeamPlan, TeamSessionBinding } from './team-plan-types'
 import {
   installTeamBindingStore,
   installTeamStore,
-  readTeamSessionBinding
+  readTeamPlans,
+  readTeamSessionBinding,
+  rememberTeamRequest
 } from './team-store-worker'
 import { insertTeamWakeInTransaction, type TeamWakeNotice, type TeamWakeRequest } from './team-wake'
+import { preservesRemapTeamStructure, sameRemapTeam } from './team-remap-team'
+import { parseTeamSessionRemapResult } from './team-session-remap-result'
 
 /** First write wins: a retry of the same create must replay the team the session started with. */
 export function writeTeamSessionBindingInWorker(
@@ -85,4 +92,119 @@ export function writeTeamPlanInWorker(
     plan.revision = next.revision
   })
   return notices
+}
+
+/** One transaction updates the frozen binding, active plans, event log and request replay together. */
+export function writeTeamSessionRemapInWorker(
+  db: OrchestrationDb,
+  write: {
+    requestId: string
+    owner: string
+    fingerprint: string
+    expected: {
+      sessionId: string
+      workspaceId: string
+      provider: string
+      team: RepoAgentTeam
+      templateId?: string | null
+    }
+    nextTeam: RepoAgentTeam
+    coordinator: TeamSessionRemapResult['coordinator']
+    coordinatorChanged: boolean
+  }
+): TeamRemapResult {
+  installTeamBindingStore(db)
+  installTeamStore(db)
+  return runLifecycleWriteTransaction(db.db, 'team_session_remap', () => {
+    const replay = db.db
+      .prepare('SELECT owner, fingerprint, response FROM team_requests WHERE request_id = ?')
+      .get(write.requestId)
+    if (replay) {
+      if (replay.owner !== write.owner || replay.fingerprint !== write.fingerprint) {
+        throw new Error('Request ID was already used for a different operation')
+      }
+      return {
+        replayed: true,
+        response: parseTeamSessionRemapResult(JSON.parse(String(replay.response)))
+      }
+    }
+    const expected = write.expected
+    const binding = readTeamSessionBinding(db, expected.sessionId)
+    if (
+      !binding ||
+      binding.sessionId !== expected.sessionId ||
+      binding.workspaceId !== expected.workspaceId ||
+      binding.provider !== expected.provider
+    ) {
+      throw new Error('The frozen project team does not match this session')
+    }
+    if (binding.mode !== 'team' || !binding.team) {
+      throw new Error('This conversation was started without a project team')
+    }
+    if (
+      expected.templateId !== undefined &&
+      (binding.templateId ?? null) !== (expected.templateId ?? null)
+    ) {
+      throw new Error('The session team template changed. Reload the team before remapping.')
+    }
+    if (!sameRemapTeam(binding.team, expected.team)) {
+      throw new Error('The session team changed. Reload the team before remapping.')
+    }
+    if (
+      !preservesRemapTeamStructure(binding.team, write.nextTeam) ||
+      write.nextTeam.coordinator.agent !== binding.provider
+    ) {
+      throw new Error(
+        'The remapped team must preserve member identity, responsibility, and concurrency'
+      )
+    }
+    const updatedPlans: TeamSessionRemapResult['plans'] = []
+    for (const plan of readTeamPlans(db, expected.sessionId)) {
+      if (plan.status !== 'active') {
+        continue
+      }
+      if (plan.workspaceId !== expected.workspaceId) {
+        throw new Error('An active plan workspace no longer matches this session')
+      }
+      if (!sameRemapTeam(plan.team, expected.team)) {
+        throw new Error('An active plan team no longer matches the session team. Reload and retry.')
+      }
+      if (sameRemapTeam(plan.team, write.nextTeam)) {
+        continue
+      }
+      const next: TeamPlan = { ...plan, revision: plan.revision + 1, team: write.nextTeam }
+      const result = db.db
+        .prepare(
+          "UPDATE team_plans SET state = ? WHERE id = ? AND json_extract(state, '$.revision') = ?"
+        )
+        .run(JSON.stringify(next), plan.id, plan.revision)
+      if (result.changes !== 1) {
+        throw new Error('Team plan changed concurrently')
+      }
+      db.db
+        .prepare('INSERT INTO team_events(plan_id,revision,event) VALUES(?,?,?)')
+        .run(plan.id, next.revision, 'session-remap')
+      updatedPlans.push({ id: plan.id, revision: next.revision })
+    }
+    let teamChanged = false
+    if (!sameRemapTeam(binding.team, write.nextTeam)) {
+      const nextBinding: TeamSessionBinding = { ...binding, team: write.nextTeam }
+      const result = db.db
+        .prepare('UPDATE team_session_bindings SET state = ? WHERE session_id = ?')
+        .run(JSON.stringify(nextBinding), expected.sessionId)
+      if (result.changes !== 1) {
+        throw new Error('The session team changed concurrently')
+      }
+      teamChanged = true
+    }
+    const response: TeamSessionRemapResult = {
+      sessionId: expected.sessionId,
+      team: write.nextTeam,
+      plans: updatedPlans,
+      coordinator: write.coordinator,
+      changed: teamChanged || updatedPlans.length > 0 || write.coordinatorChanged
+    }
+    rememberTeamRequest(db, write.requestId, write.owner, write.fingerprint, response)
+    return { replayed: false, response }
+  })
 }

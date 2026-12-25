@@ -20,6 +20,7 @@ import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
+import { RemoteTeamModelDialogHost } from '../components/remote-team-models/RemoteTeamModelDialogHost'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
@@ -179,6 +180,8 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         ) : null}
         {/* Own store, not activeModal: another modal must never evict a running move. */}
         <WslMoveDialogHost />
+        {/* Own store: a launch waiting for model choices must not be evicted by another modal. */}
+        <RemoteTeamModelDialogHost />
         {/* Opened by toast, SSH host row and terminal pane. */}
         {activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>

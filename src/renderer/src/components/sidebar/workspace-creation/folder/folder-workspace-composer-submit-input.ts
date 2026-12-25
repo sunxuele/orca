@@ -8,6 +8,7 @@ import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/te
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type {
   AgentTeamSelection,
+  AgentTeamTemplate,
   WorktreeAgentTeamSetting
 } from '../../../../../../shared/repository/agent-team-template'
 import type { RepoAgentTeam } from '../../../../../../shared/repository/repo-agent-team'
@@ -38,6 +39,8 @@ export type SubmitFolderWorkspaceCreateParams = {
   chatSessionOptions?: Readonly<Record<string, string>>
   /** The initial conversation's structured team choice; absent freezes an explicit no-team session. */
   agentTeamSelection?: AgentTeamSelection
+  /** Host-mapped team content delivered with that frozen choice. */
+  agentTeamTemplate?: AgentTeamTemplate
   /** This folder workspace's saved default for later conversations. */
   agentTeamSetting?: WorktreeAgentTeamSetting
   /** Resolved coordinator team for the initial conversation. */

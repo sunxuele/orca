@@ -2,7 +2,6 @@ import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
 } from '../../../../../../shared/worktree/creation/launch-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
@@ -24,8 +23,11 @@ import {
   type IssueCommandLaunch
 } from '@/lib/workspace/activation/initial-surface/worktree-setup-issue-command-queue'
 import { applyDefaultTerminalTabs } from '@/lib/workspace/activation/initial-surface/worktree-default-terminal-tabs'
-import { openDefaultAgentChatInEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-agent-chat'
-import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import {
+  isEmptyWorkspaceDefaultSurfacePending,
+  type GatedEmptyWorkspaceReseedIntent
+} from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { openEmptyWorkspaceDefaultSurface } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-team-wait'
 import { findPendingWorktreeCreationId } from '../../creation/pending-worktree-creation'
 
 function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'windows' | 'posix' {
@@ -33,13 +35,6 @@ function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'wi
     setup.runnerScriptPath,
     navigator.userAgent.includes('Windows') ? 'windows' : 'posix'
   )
-}
-
-export type GatedEmptyWorkspaceReseedIntent = {
-  callerProvidesSurface: boolean
-  seedUserDefaultSurface: boolean
-  initialCwd?: string
-  executionHostId?: ExecutionHostId
 }
 
 /** Re-seed after an empty gate unless its activation owns the surface or no longer owns the host. */
@@ -57,6 +52,10 @@ export function reseedGatedEmptyWorkspace(
   ) {
     return
   }
+  if (intent.resumeWithDefaultTeam) {
+    intent.resumeWithDefaultTeam(intent.defaultChatTeam)
+    return
+  }
   ensureWorktreeHasInitialTerminal(
     state,
     workspaceKey,
@@ -67,7 +66,8 @@ export function reseedGatedEmptyWorkspace(
     {
       reseedEmptiedWorkspace: true,
       ...(initialCwd ? { initialCwd } : {}),
-      ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {})
+      ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {}),
+      ...(intent.defaultChatTeam !== undefined ? { defaultChatTeam: intent.defaultChatTeam } : {})
     }
   )
 }
@@ -235,9 +235,10 @@ export function ensureWorktreeHasInitialTerminal(
     !hasExplicitLaunchWork &&
     opts.activateCreatedTabs !== false
   ) {
-    const defaultChat = openDefaultAgentChatInEmptyWorkspace(
-      worktreeId,
-      () =>
+    const defaultChat = openEmptyWorkspaceDefaultSurface({
+      workspaceKey: worktreeId,
+      opts,
+      seedShell: () =>
         ensureWorktreeHasInitialTerminal(
           store,
           worktreeId,
@@ -247,10 +248,20 @@ export function ensureWorktreeHasInitialTerminal(
           defaultTabs,
           { ...opts, seedUserDefaultSurface: false }
         ) !== null,
-      opts.initialCwd
-    )
-    if (defaultChat) {
-      return defaultChat.primaryTabId
+      resume: (prepared) =>
+        ensureWorktreeHasInitialTerminal(
+          useAppStore.getState(),
+          worktreeId,
+          startup,
+          setup,
+          issueCommand,
+          defaultTabs,
+          { ...opts, defaultChatTeam: prepared }
+        ),
+      reseed: (next) => reseedGatedEmptyWorkspace(worktreeId, next)
+    })
+    if (defaultChat !== undefined) {
+      return defaultChat?.primaryTabId ?? null
     }
   }
 

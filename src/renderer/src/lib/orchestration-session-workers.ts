@@ -19,7 +19,7 @@ type Feed = {
   target: RuntimeClientTarget
   sessionId: string
   workers: readonly OrchestrationSessionWorker[]
-  /** The frozen team the chat started with; the first read that names it keeps it. */
+  /** The session's frozen team; a later read that names a changed team replaces it after a remap. */
   team: RepoAgentTeam | null
   listeners: Set<() => void>
   visibleViewers: number
@@ -84,6 +84,16 @@ function sameBackgroundWait(
   )
 }
 
+export function sameTeam(a: RepoAgentTeam | null, b: RepoAgentTeam | null): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b) {
+    return false
+  }
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
 export function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
   return (
     a.dispatchId === b.dispatchId &&
@@ -145,8 +155,9 @@ async function readFeed(feed: Feed): Promise<void> {
     )
     feed.workerNotices = result.workerNotices === true
     const workers = result.workers.length === 0 ? NO_WORKERS : result.workers
-    const team = feed.team ?? result.team ?? null
-    const teamChanged = team !== feed.team
+    const incomingTeam = result.team ?? feed.team
+    const teamChanged = !sameTeam(feed.team, incomingTeam)
+    const team = teamChanged ? incomingTeam : feed.team
     feed.team = team
     if (teamChanged || !workersEqual(feed.workers, workers)) {
       feed.workers = workers

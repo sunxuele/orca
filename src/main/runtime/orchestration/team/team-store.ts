@@ -2,7 +2,12 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { orchestrationDbWorker } from '../db/reader-worker/orchestration-reader-client'
+import type {
+  OrchestrationTeamWrite,
+  TeamRemapResult
+} from '../db/reader-worker/orchestration-writer-protocol'
 import { repoAgentTeamSchema } from '../../../../shared/repository/repo-agent-team'
+import { TeamSessionRemapResultState } from './team-session-remap-result'
 import type { TeamPlan, TeamSessionBinding } from './team-plan-types'
 import type { TeamWakeNotice, TeamWakeRequest } from './team-wake'
 import {
@@ -102,6 +107,12 @@ export const TeamSessionBindingState = z.object({
   templateId: z.string().nullable().optional()
 })
 
+export { parseTeamSessionRemapResult } from './team-session-remap-result'
+
+const TeamRemapWriteResultState = lazyZodSchema(() =>
+  z.object({ replayed: z.boolean(), response: TeamSessionRemapResultState })
+)
+
 export function readTeamPlans(db: OrchestrationDb, sessionId?: string): TeamPlan[] {
   return readTeamPlanRows(db, sessionId).flatMap((row) =>
     typeof row.state === 'string' ? [TeamPlanState.parse(JSON.parse(row.state))] : []
@@ -161,6 +172,20 @@ export async function writeTeamPlan(
   plan.revision = result.revision
   db.sessionWorkersListener?.(plan.sessionId)
   return result.wakes
+}
+
+/** 会话模型重新匹配：一次事务更新冻结团队、活跃计划与事件，并通知侧栏重新读取。 */
+export async function writeTeamSessionRemap(
+  db: OrchestrationDb,
+  write: Omit<Extract<OrchestrationTeamWrite, { op: 'remap' }>, 'op'>
+): Promise<TeamRemapResult> {
+  const result: TeamRemapResult = TeamRemapWriteResultState.parse(
+    await orchestrationDbWorker().writeTeam(db, { op: 'remap', ...write })
+  )
+  if (!result.replayed && result.response.changed) {
+    db.sessionWorkersListener?.(result.response.sessionId)
+  }
+  return result
 }
 
 export function teamPlanForTask(db: OrchestrationDb, taskId: string) {

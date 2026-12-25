@@ -99,7 +99,8 @@ export function createStructuredAgentSessionLaunchIntent(
   hostSeedOptions?: LaunchSeed,
   activate = true,
   forkFrom?: StructuredAgentSessionForkSource,
-  agentTeam?: AgentTeamSelection
+  agentTeam?: AgentTeamSelection,
+  agentTeamTemplate?: AgentTeamTemplate
 ): StructuredAgentSessionLaunchIntent {
   const owner = structuredAgentSessionOwnerTarget(
     worktreeId,
@@ -125,7 +126,8 @@ export function createStructuredAgentSessionLaunchIntent(
     forkFrom,
     // New chats keep the legacy id until pane keys address the tab by its own id.
     undefined,
-    agentTeam
+    agentTeam,
+    agentTeamTemplate
   )
 }
 

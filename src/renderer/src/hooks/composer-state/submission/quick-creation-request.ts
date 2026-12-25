@@ -10,6 +10,7 @@ import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { RepoAgentTeam } from '../../../../../shared/repository/repo-agent-team'
 import type {
   AgentTeamSelection,
+  AgentTeamTemplate,
   WorktreeAgentTeamSetting
 } from '../../../../../shared/repository/agent-team-template'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
@@ -36,6 +37,7 @@ export type QuickCreationRequestInput = {
   refsCowCopy?: boolean
   agentTeam?: WorktreeAgentTeamSetting
   agentTeamSelection?: AgentTeamSelection
+  agentTeamTemplate?: AgentTeamTemplate
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   linkedIssue: number | null
   linkedPR: number | null
@@ -73,6 +75,7 @@ export type QuickSubmitOptions = {
   launchProjectTeam?: true
   agentTeam?: RepoAgentTeam
   agentTeamSelection?: AgentTeamSelection
+  agentTeamTemplate?: AgentTeamTemplate
   agentTeamSetting?: WorktreeAgentTeamSetting
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
@@ -115,6 +118,7 @@ export function buildQuickCreationRequest(
     ...(input.selectedRepoIsGit && input.refsCowCopy ? { checkoutMode: 'refs-cow' as const } : {}),
     ...(input.agentTeam ? { agentTeam: input.agentTeam } : {}),
     ...(input.agentTeamSelection ? { agentTeamSelection: input.agentTeamSelection } : {}),
+    ...(input.agentTeamTemplate ? { agentTeamTemplate: input.agentTeamTemplate } : {}),
     ...(input.telemetrySource ? { telemetrySource: input.telemetrySource } : {}),
     ...(input.linkedIssue != null ? { linkedIssue: input.linkedIssue } : {}),
     ...(input.linkedPR != null ? { linkedPR: input.linkedPR } : {}),

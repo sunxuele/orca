@@ -43,6 +43,12 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { submitFolderWorkspaceCreate } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'
+import {
+  projectCoordinatorLaunchOptions,
+  resolveAgentTeamLaunchForProject
+} from '@/lib/project-agent-team'
+import { resolveRemoteTeamLaunch } from '@/lib/agent-session/launch/remote-team-launch'
+import { composeWorktreeId } from '../../../../../shared/worktree/id'
 import { translate } from '@/i18n/i18n'
 import {
   formatWorkspaceCreateError,
@@ -78,11 +84,51 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
     telemetrySource
   } = input
   const { canResolveFolderSmartGitHubSubmit } = decisions
+  const folderCatalogSourceRepo = folderSourceRepos[0]
 
   const submitFolderTarget = useCallback(
     async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
       if (!selectedProjectGroup?.parentPath || folderCreateDisabled) {
         return
+      }
+      let launchTeam = options?.agentTeam
+      let launchTeamSelection = options?.agentTeamSelection
+      let launchTeamTemplate = options?.agentTeamTemplate
+      let launchInputs = options?.launchInputs
+      if (launchTeam && folderTargetRuntimeEnvironmentId) {
+        const selection = options?.agentTeamSelection ?? { mode: 'inherit' as const }
+        const template =
+          resolveAgentTeamLaunchForProject(useAppStore.getState(), null, selection)?.template ??
+          null
+        try {
+          const mappedTeam = await resolveRemoteTeamLaunch({
+            target: { kind: 'environment', environmentId: folderTargetRuntimeEnvironmentId },
+            worktreeId: folderCatalogSourceRepo
+              ? composeWorktreeId(folderCatalogSourceRepo.id, folderCatalogSourceRepo.path)
+              : '',
+            team: launchTeam,
+            selection,
+            template
+          })
+          if (isSubmissionCancelled()) {
+            return
+          }
+          if (!mappedTeam) {
+            return
+          }
+          launchTeam = mappedTeam.team
+          launchTeamSelection = mappedTeam.selection
+          launchTeamTemplate = mappedTeam.template
+          launchInputs = projectCoordinatorLaunchOptions(mappedTeam.team)
+        } catch (error) {
+          if (isSubmissionCancelled()) {
+            return
+          }
+          const formattedError = formatWorkspaceCreateError(error)
+          setCreateError(formattedError)
+          toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
+          return
+        }
       }
       setCreateError(null)
       setCreating(true)
@@ -169,11 +215,12 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           note,
           quickAgent: agent,
           launchChoice: options?.launchChoice,
-          launchInputs: options?.launchInputs,
+          launchInputs,
           legacyLaunchInputs: options?.legacyLaunchInputs,
-          agentTeamSelection: options?.agentTeamSelection,
+          agentTeamSelection: launchTeamSelection,
           agentTeamSetting: options?.agentTeamSetting,
-          agentTeam: options?.agentTeam,
+          agentTeam: launchTeam,
+          agentTeamTemplate: launchTeamTemplate,
           autoRenameBranchFromWork: settings?.autoRenameBranchFromWork,
           settings: settings ?? undefined,
           agentCmdOverrides: settings?.agentCmdOverrides,
@@ -227,6 +274,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
       folderCreateDisabled,
       folderTargetIsRemote,
       folderTargetRuntimeEnvironmentId,
+      folderCatalogSourceRepo,
       folderSourceRepos.length,
       isSubmissionCancelled,
       linkedWorkItem,

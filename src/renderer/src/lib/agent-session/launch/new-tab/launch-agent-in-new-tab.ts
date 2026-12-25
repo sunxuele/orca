@@ -103,6 +103,7 @@ function openAgentInNewTab(
       ? { chatLaunchOptions: args.chatSessionOptions }
       : {}),
     ...(args.agentTeam ? { agentTeam: args.agentTeam } : {}),
+    ...(args.agentTeamTemplate ? { agentTeamTemplate: args.agentTeamTemplate } : {}),
     onPromptDelivered,
     ...(args.promptKeptByCaller ? { promptKeptByCaller: true as const } : {})
   })

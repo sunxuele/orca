@@ -87,13 +87,9 @@ export async function launchStructuredWorktreeSession(
     attachments: promptAttachments
   })
   const needsChat = (): boolean =>
-    Boolean(
-      promptAttachments?.length ||
-      queued.count > 0 ||
-      pending?.heldChatSkills?.length ||
-      nativeChatComposerHasUserContent(sourceScope) ||
-      hasNativeChatStagedFiles(sourceScope)
-    )
+    Boolean(promptAttachments?.length || queued.count > 0 || pending?.heldChatSkills?.length) ||
+    nativeChatComposerHasUserContent(sourceScope) ||
+    hasNativeChatStagedFiles(sourceScope)
   const retainInput = (): WorktreeCreationStructuredSessionResult => {
     useAppStore.getState().updatePendingWorktreeCreation(args.creationId, {
       worktreeId: args.worktreeId,
@@ -119,6 +115,7 @@ export async function launchStructuredWorktreeSession(
       ? { chatLaunchOptions: request.launchInputs.chatSessionOptions }
       : {}),
     ...(request.agentTeamSelection ? { agentTeam: request.agentTeamSelection } : {}),
+    ...(request.agentTeamTemplate ? { agentTeamTemplate: request.agentTeamTemplate } : {}),
     prompt: request.launchDraftPrompt ?? request.quickPrompt,
     promptAttachments,
     promptSkills: pending?.heldChatSkills,

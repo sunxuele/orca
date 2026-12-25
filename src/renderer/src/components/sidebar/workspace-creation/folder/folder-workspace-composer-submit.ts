@@ -54,6 +54,7 @@ export async function submitFolderWorkspaceCreate({
   sessionOptions: requestedSessionOptions,
   chatSessionOptions: requestedChatSessionOptions,
   agentTeamSelection,
+  agentTeamTemplate,
   agentTeamSetting,
   agentTeam,
   autoRenameBranchFromWork,
@@ -132,6 +133,7 @@ export async function submitFolderWorkspaceCreate({
         ...(sessionOptions ? { launchOptions: sessionOptions } : {}),
         ...(chatSessionOptions !== undefined ? { chatLaunchOptions: chatSessionOptions } : {}),
         ...(agentTeamSelection ? { agentTeam: agentTeamSelection } : {}),
+        ...(agentTeamTemplate ? { agentTeamTemplate } : {}),
         workspace: {
           kind: 'folder' as const,
           runtimeEnvironmentId,

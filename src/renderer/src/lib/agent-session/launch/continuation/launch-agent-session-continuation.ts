@@ -2,8 +2,10 @@ import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { agentTeamLaunchArgs } from '@/lib/agent-session/launch/agent-team-launch-args'
-import { resolveAgentTeamLaunch, type AgentTeamSelection } from '@/lib/project-agent-team'
+import type { agentTeamLaunchArgs } from '@/lib/agent-session/launch/agent-team-launch-args'
+import type { AgentTeamSelection } from '@/lib/project-agent-team'
+import { resolveContinuationTeamLaunch } from './resolve-continuation-team-launch'
+import type { AgentTeamTemplate } from '../../../../../../shared/repository/agent-team-template'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
@@ -128,21 +130,24 @@ export async function launchAgentSessionContinuation({
   let launchPrompt = prompt
   let launchSessionOptions = sessionOptions
   let launchChatSessionOptions = chatSessionOptions
+  let launchTeamSelection = teamSelection
+  let launchTeamTemplate: AgentTeamTemplate | undefined
   if (teamSelection) {
-    const state = useAppStore.getState()
-    const resolved = resolveAgentTeamLaunch(state, worktreeId, teamSelection)
-    if (!resolved) {
-      return false
-    }
-    const hostId = getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined
-    teamLaunch = agentTeamLaunchArgs({
-      team: resolved.team,
+    const resolvedTeam = await resolveContinuationTeamLaunch({
+      state: useAppStore.getState(),
       worktreeId,
-      ...(hostId ? { executionHostId: hostId } : {}),
+      teamSelection,
+      signal,
       prompt
     })
-    launchAgent = resolved.team.coordinator.agent
+    if (!resolvedTeam) {
+      return false
+    }
+    teamLaunch = resolvedTeam.teamLaunch
+    launchAgent = resolvedTeam.agent
     launchPrompt = teamLaunch.prompt
+    launchTeamSelection = resolvedTeam.selection
+    launchTeamTemplate = resolvedTeam.template
     launchSessionOptions =
       teamLaunch.sessionOptions !== undefined
         ? { ...sessionOptions, ...teamLaunch.sessionOptions }
@@ -202,13 +207,14 @@ export async function launchAgentSessionContinuation({
     ...(delivery.chatSessionOptions !== undefined
       ? { chatLaunchOptions: delivery.chatSessionOptions }
       : {}),
-    ...(teamLaunch && teamSelection
+    ...(launchTeamTemplate ? { agentTeamTemplate: launchTeamTemplate } : {}),
+    ...(teamLaunch && launchTeamSelection
       ? {
           requestedSurface: teamLaunch.requestedSurface,
           ...(teamLaunch.selectedExecutionHostId
             ? { selectedExecutionHostId: teamLaunch.selectedExecutionHostId }
             : {}),
-          agentTeam: teamSelection
+          agentTeam: launchTeamSelection
         }
       : {}),
     requestId: createNonSecureContextUuid(),

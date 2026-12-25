@@ -1,4 +1,16 @@
-import type { GatedEmptyWorkspaceReseedIntent } from './worktree-initial-terminal-seeding'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ResolvedRemoteTeamLaunch } from '@/lib/agent-session/launch/remote-team-launch'
+
+export type GatedEmptyWorkspaceReseedIntent = {
+  callerProvidesSurface: boolean
+  seedUserDefaultSurface: boolean
+  initialCwd?: string
+  executionHostId?: ExecutionHostId
+  /** Pre-mapped paired-remote default team; undefined resolves normally, null skips the default chat. */
+  defaultChatTeam?: ResolvedRemoteTeamLaunch | null
+  /** Re-enter a non-gated activation's own seed after the default team was prepared. */
+  resumeWithDefaultTeam?: (prepared: ResolvedRemoteTeamLaunch | null | undefined) => void
+}
 
 // Detection/host waits own the first surface so other seeders cannot add a shell beside pending chat. Detection carries the latest activation intent; host launch waits replay nothing.
 const pendingIntentByWorkspace = new Map<string, GatedEmptyWorkspaceReseedIntent>()
@@ -32,6 +44,13 @@ export function claimEmptyWorkspaceDefaultSurface(
   const alreadyPending = pendingIntentByWorkspace.has(workspaceKey)
   pendingIntentByWorkspace.set(workspaceKey, intent)
   return !alreadyPending
+}
+
+/** The latest activation intent a pending wait carries; undefined when no wait is pending. */
+export function peekEmptyWorkspaceDefaultSurfaceIntent(
+  workspaceKey: string
+): GatedEmptyWorkspaceReseedIntent | undefined {
+  return pendingIntentByWorkspace.get(workspaceKey)
 }
 
 export function releaseEmptyWorkspaceDefaultSurface(

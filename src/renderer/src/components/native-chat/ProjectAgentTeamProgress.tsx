@@ -1,13 +1,19 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import {
+  remoteTeamSessionBindingFromWorkers,
+  type RemoteTeamSessionBinding
+} from '@/lib/remote-team-session-remap'
+import { ProjectAgentTeamRematch } from './ProjectAgentTeamRematch'
 import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RepoAgentTeam } from '../../../../shared/repository/repo-agent-team'
+import type { TeamSessionRemapResult } from '../../../../shared/rpc-contract/orchestration/team-params'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
@@ -26,6 +32,7 @@ export function ProjectAgentTeamProgressSlot({
   dock: ReactNode
 }) {
   const [team, setTeam] = useState<RepoAgentTeam | null>(null)
+  const [rematchBinding, setRematchBinding] = useState<RemoteTeamSessionBinding | null>(null)
   useEffect(() => {
     if (!isVisible || !isOrcaSessionId(sessionId)) {
       return
@@ -40,6 +47,7 @@ export function ProjectAgentTeamProgressSlot({
       .then((result) => {
         if (active) {
           setTeam(result.team ?? null)
+          setRematchBinding(remoteTeamSessionBindingFromWorkers(result))
         }
       })
       .catch(() => {})
@@ -47,12 +55,18 @@ export function ProjectAgentTeamProgressSlot({
       active = false
     }
   }, [isVisible, sessionId, target])
+  const handleTeamRemapped = (nextTeam: RepoAgentTeam) => {
+    setTeam(nextTeam)
+    setRematchBinding((current) => (current ? { ...current, team: nextTeam } : current))
+  }
   return (
     <>
       {team && (
         <ProjectAgentTeamProgress
           key={sessionId}
           {...{ sessionId, target, team }}
+          rematchBinding={rematchBinding}
+          onTeamRemapped={handleTeamRemapped}
           visible={isVisible}
           send={
             transport.sendBlockedReason || transport.sendOut
@@ -128,15 +142,19 @@ async function rerunTeamStep(args: {
 function ProjectAgentTeamProgress({
   sessionId,
   team,
+  rematchBinding,
   target,
   visible,
-  send
+  send,
+  onTeamRemapped
 }: {
   sessionId: string
   team: RepoAgentTeam
+  rematchBinding: RemoteTeamSessionBinding | null
   target: RuntimeClientTarget
   visible: boolean
   send: ((text: string) => boolean | 'queued' | Promise<boolean>) | null
+  onTeamRemapped: (team: RepoAgentTeam) => void
 }) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -144,6 +162,7 @@ function ProjectAgentTeamProgress({
   const [unavailable, setUnavailable] = useState(false)
   const [rerunning, setRerunning] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const readGeneration = useRef(0)
   const { tasks = [], workers } = progress
   useEffect(() => {
     if (!open || !visible || !isOrcaSessionId(sessionId)) {
@@ -156,9 +175,10 @@ function ProjectAgentTeamProgress({
         return
       }
       reading = true
+      const generation = readGeneration.current
       const outcome = await readTeamProgress(target, sessionId)
       reading = false
-      if (!active) {
+      if (!active || generation !== readGeneration.current) {
         return
       }
       if (outcome.ok) {
@@ -178,6 +198,28 @@ function ProjectAgentTeamProgress({
       stop()
     }
   }, [open, visible, sessionId, target])
+  const handleRemapped = (result: TeamSessionRemapResult) => {
+    readGeneration.current += 1
+    if (result.plans.length > 0) {
+      const revisions = new Map(result.plans.map((plan) => [plan.id, plan.revision]))
+      setProgress((current) => {
+        if (!current.tasks?.length) {
+          return current
+        }
+        let changed = false
+        const nextTasks = current.tasks.map((task) => {
+          const revision = task.team ? revisions.get(task.team.planId) : undefined
+          if (!task.team || revision === undefined || revision <= task.team.revision) {
+            return task
+          }
+          changed = true
+          return { ...task, team: { ...task.team, revision } }
+        })
+        return changed ? { ...current, tasks: nextTasks } : current
+      })
+    }
+    onTeamRemapped(result.team)
+  }
   const byId = new Map(tasks.map((task) => [task.id, task]))
   const title = (id: string) => byId.get(id)?.task_title ?? byId.get(id)?.display_name ?? id
   async function rerun(taskId: string) {
@@ -197,6 +239,15 @@ function ProjectAgentTeamProgress({
     setFailed(nextFailed)
     setRerunning(null)
   }
+  const modelInfo = (member: RepoAgentTeam['coordinator']) => {
+    if (!member.model) {
+      return null
+    }
+    const model = `${t('project.agentTeam.model', 'Model')}: ${member.model}`
+    return member.effort
+      ? `${model} · ${t('project.agentTeam.effort', 'Reasoning effort')}: ${member.effort}`
+      : model
+  }
   return (
     <details
       className="rounded-md border bg-background p-2 text-sm"
@@ -206,6 +257,11 @@ function ProjectAgentTeamProgress({
         {t('project.agentTeam.progress', 'Team progress')}
       </summary>
       <div className="mt-2 max-h-60 space-y-2 overflow-y-auto scrollbar-sleek">
+        <ProjectAgentTeamRematch
+          {...{ sessionId, target }}
+          binding={rematchBinding}
+          onRemapped={handleRemapped}
+        />
         <ul className="space-y-1 text-xs">
           <li>
             <span className="font-medium">
@@ -213,6 +269,11 @@ function ProjectAgentTeamProgress({
               {getAgentLabel(team.coordinator.agent)}
             </span>{' '}
             — {team.coordinator.responsibility}
+            {modelInfo(team.coordinator) && (
+              <span className="block break-words text-xs text-muted-foreground">
+                {modelInfo(team.coordinator)}
+              </span>
+            )}
           </li>
           {team.workers.map((member, index) => (
             <li key={member.id}>
@@ -221,6 +282,11 @@ function ProjectAgentTeamProgress({
                 {getAgentLabel(member.agent)}
               </span>{' '}
               — {member.responsibility}
+              {modelInfo(member) && (
+                <span className="block break-words text-xs text-muted-foreground">
+                  {modelInfo(member)}
+                </span>
+              )}
             </li>
           ))}
         </ul>

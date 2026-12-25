@@ -1,6 +1,11 @@
 // Electron-free: shared by the orchestration DB worker and its client.
 import type { RepoAgentTeam } from '../../../../../shared/repository/repo-agent-team'
-import type { TeamOperationInput } from '../../../../../shared/rpc-contract/orchestration/team-params'
+import type {
+  TeamOperationInput,
+  TeamSessionRemapCoordinator,
+  TeamSessionRemapExpected,
+  TeamSessionRemapResult
+} from '../../../../../shared/rpc-contract/orchestration/team-params'
 import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
 import type { TeamPlan, TeamSessionBinding } from '../../team/team-plan-types'
 import type { TeamWakeNotice, TeamWakeRequest } from '../../team/team-wake'
@@ -32,6 +37,16 @@ export type OrchestrationTeamWrite =
       fingerprint: string
       workerAutoReleaseEnabled: boolean
     }
+  | {
+      op: 'remap'
+      requestId: string
+      owner: string
+      fingerprint: string
+      expected: TeamSessionRemapExpected
+      nextTeam: RepoAgentTeam
+      coordinator: TeamSessionRemapCoordinator
+      coordinatorChanged: boolean
+    }
 
 export type OrchestrationWriterRequest = {
   id: number
@@ -61,3 +76,8 @@ export type TeamReportResult = {
 }
 
 export type TeamWritePlanResult = { revision: number; wakes: readonly TeamWakeNotice[] }
+
+export type TeamRemapResult = {
+  replayed: boolean
+  response: TeamSessionRemapResult
+}

@@ -277,6 +277,8 @@ beforeEach(() => {
           write.fingerprint,
           write.workerAutoReleaseEnabled
         )
+      case 'remap':
+        throw new Error('test scheduling must not remap')
     }
   })
 })
@@ -465,8 +467,8 @@ it('retains a scheduled team worker for the coordinator and lets cancel stop it'
     retained_reason: 'user_requested'
   })
   expect(db.getWorkerAutoCloseState(dispatch.assignee_pane_key!)).toBeNull()
-  db.armWorkerTerminalAutoReleaseStatement(dispatch.id, Date.now())
-  expect(db.claimDueWorkerTerminalAutoReleases(Date.now() + 10 * 60_000)).toBe(0)
+  db.armWorkerTerminalAutoReleaseStatement(dispatch.id, 1_700_000_000_000)
+  expect(db.claimDueWorkerTerminalAutoReleases(1_700_000_000_000 + 10 * 60_000)).toBe(0)
   expect(db.getWorkerTerminalResourceByOwner(dispatch.id)).toMatchObject({
     release_state: 'retained',
     retained_reason: 'user_requested',

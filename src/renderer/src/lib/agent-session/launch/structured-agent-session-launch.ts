@@ -189,7 +189,8 @@ function structuredAgentLaunchState(
     options.hostSeedOptions,
     options.activate,
     options.forkFrom,
-    options.agentTeam
+    options.agentTeam,
+    options.agentTeamTemplate
   )
   // A fork inherits its source's options.
   intent.explicitLaunchOptions =

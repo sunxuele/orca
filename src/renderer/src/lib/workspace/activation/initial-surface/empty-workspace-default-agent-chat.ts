@@ -23,9 +23,19 @@ import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { agentTeamLaunchArgs } from '@/lib/agent-session/launch/agent-team-launch-args'
-import { resolveAgentTeam, savedAgentTeamSelection } from '@/lib/project-agent-team'
+import {
+  resolveRemoteTeamLaunchSafely,
+  type ResolvedRemoteTeamLaunch
+} from '@/lib/agent-session/launch/remote-team-launch'
+import {
+  resolveAgentTeam,
+  resolveAgentTeamLaunch,
+  savedAgentTeamSelection
+} from '@/lib/project-agent-team'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 
 type DefaultChatHost = { target: AgentDetectionTarget; preferences: AgentLaunchPreferences }
 
@@ -97,15 +107,64 @@ function planHostDefaultChat(state: AppState, worktreeId: string, initialCwd?: s
   return plan.route === 'terminal-tui' ? null : plan
 }
 
+/** Whether the workspace's saved default team resolves on a paired host and must be mapped first. */
+export function emptyWorkspaceDefaultTeamAwaitsMapping(worktreeId: string): boolean {
+  const state = useAppStore.getState()
+  const selection = savedAgentTeamSelection(state, worktreeId)
+  const resolved = resolveAgentTeamLaunch(state, worktreeId, selection)
+  if (!resolved) {
+    return false
+  }
+  const hostId = getResolvedExecutionHostIdForWorktree(state, worktreeId)
+  const target = hostId ? structuredAgentSessionTargetForHost(hostId) : null
+  return target?.kind === 'environment'
+}
+
+/** Map a saved default team for its paired host; undefined when this is not a paired-remote team. */
+export async function mapEmptyWorkspaceDefaultTeam(args: {
+  worktreeId: string
+  isCancelled?: () => boolean
+}): Promise<ResolvedRemoteTeamLaunch | null | undefined> {
+  if (args.isCancelled?.()) {
+    return null
+  }
+  const state = useAppStore.getState()
+  const selection = savedAgentTeamSelection(state, args.worktreeId)
+  const resolved = resolveAgentTeamLaunch(state, args.worktreeId, selection)
+  if (!resolved) {
+    return undefined
+  }
+  const hostId = getResolvedExecutionHostIdForWorktree(state, args.worktreeId)
+  const target = hostId ? structuredAgentSessionTargetForHost(hostId) : null
+  if (target?.kind !== 'environment') {
+    return undefined
+  }
+  return resolveRemoteTeamLaunchSafely({
+    target,
+    worktreeId: args.worktreeId,
+    team: resolved.team,
+    selection,
+    template: resolved.template,
+    ...(args.isCancelled ? { isCancelled: args.isCancelled } : {})
+  })
+}
+
 /** Open the configured default chat for an empty workspace; null or host decline seeds a shell, never an unrequested agent TUI. */
 export function openDefaultAgentChatInEmptyWorkspace(
   worktreeId: string,
   seedShell: () => boolean,
-  initialCwd?: string
+  initialCwd?: string,
+  preparedTeam?: ResolvedRemoteTeamLaunch | null
 ): { primaryTabId: string | null } | null {
+  // Mapping was required and the user cancelled (or left): never fall back to the unmapped team.
+  if (preparedTeam === null) {
+    return null
+  }
   const state = useAppStore.getState()
-  const agentTeam = savedAgentTeamSelection(state, worktreeId)
-  const team = resolveAgentTeam(state, worktreeId, agentTeam)
+  const agentTeam = preparedTeam
+    ? preparedTeam.selection
+    : savedAgentTeamSelection(state, worktreeId)
+  const team = preparedTeam ? preparedTeam.team : resolveAgentTeam(state, worktreeId, agentTeam)
   const launchArgs = {
     worktreeId,
     initialCwd,
@@ -114,12 +173,20 @@ export function openDefaultAgentChatInEmptyWorkspace(
     onStructuredHostDeclined: () => ({ opened: seedShell() })
   }
   if (team) {
+    const hostId = preparedTeam
+      ? (getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined)
+      : undefined
     const result = launchAgentInNewTabWithOutcome({
       ...launchArgs,
-      ...agentTeamLaunchArgs({ team, worktreeId }),
+      ...agentTeamLaunchArgs({
+        team,
+        worktreeId,
+        ...(hostId ? { executionHostId: hostId } : {})
+      }),
       requestId: createNonSecureContextUuid(),
       agent: team.coordinator.agent,
-      agentTeam
+      agentTeam,
+      ...(preparedTeam?.template ? { agentTeamTemplate: preparedTeam.template } : {})
     })
     if (result && !('refused' in result)) {
       return {

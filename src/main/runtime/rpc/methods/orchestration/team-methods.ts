@@ -1,7 +1,8 @@
 import { defineOrchestrationMethod } from './access/orchestration-method-access'
 import {
   TeamCallParams,
-  TeamRerunParams
+  TeamRerunParams,
+  TeamSessionRemapParams
 } from '../../../../../shared/rpc-contract/orchestration/team-params'
 import { readActingSessionRecord } from '../../orchestration/callers/orchestration-session-caller'
 import { resolveOrcaSessionParty } from '../../../orchestration/addressing/orchestration-party'
@@ -65,6 +66,37 @@ export const ORCHESTRATION_TEAM_METHODS = [
           workspaceId: record.location.workspaceId
         }
       })
+    }
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.teamSessionRemap',
+    permission: 'workspace',
+    share: 'not-shared',
+    access: { kind: 'writes', targets: { session: 'session' } },
+    params: TeamSessionRemapParams,
+    handler: async (params, ctx) => {
+      if (!ctx.caller || isAgentRpcCaller(ctx.caller) || ctx.orchestrationCaller) {
+        throw new Error('Team session remap UI requires an authenticated user interface')
+      }
+      const { sessionId, record } = await readActingSessionRecord(
+        ctx.runtime,
+        params.session,
+        'orchestration.teamSessionRemap'
+      )
+      const { callTeamSessionRemap } =
+        await import('../../../orchestration/team/team-session-remap')
+      return callTeamSessionRemap(
+        params,
+        {
+          ...ctx,
+          orchestrationCaller: {
+            ...resolveOrcaSessionParty(sessionId, ctx.runtime.getOrchestrationDb()),
+            sessionId,
+            workspaceId: record.location.workspaceId
+          }
+        },
+        record
+      )
     }
   })
 ]

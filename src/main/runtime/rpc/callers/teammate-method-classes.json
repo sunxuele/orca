@@ -1132,6 +1132,7 @@
     "orchestration.taskCreate",
     "orchestration.taskList",
     "orchestration.taskUpdate",
+    "orchestration.teamSessionRemap",
     "orchestration.workerAbandon",
     "orchestration.workerList",
     "orchestration.workerRead",

@@ -12,7 +12,10 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { StructuredLaunchAttempt } from './structured-agent-session-launch-request'
-import type { AgentTeamSelection } from '../../../../../shared/repository/agent-team-template'
+import type {
+  AgentTeamSelection,
+  AgentTeamTemplate
+} from '../../../../../shared/repository/agent-team-template'
 
 import type { StructuredAgentSessionCreateGate } from './structured-agent-session-launch-errors'
 
@@ -38,6 +41,8 @@ export type StructuredAgentLaunchOptions = StructuredLaunchPromptOptions & {
   launchOptions?: Readonly<Record<string, string>>
   /** The one launch choice the host freezes for this session's team authority. */
   agentTeam?: AgentTeamSelection
+  /** Host-mapped content for that choice, overriding the client template by id. */
+  agentTeamTemplate?: AgentTeamTemplate
   /** Final admission of a source-bound action, immediately before its first create is sent. */
   beforeCreate?: () => boolean
   /** The create waits for this (a source that must stop before the chat writes). */

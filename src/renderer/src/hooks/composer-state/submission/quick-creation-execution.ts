@@ -227,6 +227,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         ...(options?.agentTeamSetting ? { agentTeam: options.agentTeamSetting } : {}),
         // The initial chat is either a resolved team launch or an explicit no-team conversation.
         agentTeamSelection: options?.agentTeamSelection ?? { mode: 'none' as const },
+        ...(options?.agentTeamTemplate ? { agentTeamTemplate: options.agentTeamTemplate } : {}),
         refsCowCopy: selectedRepoIsGit && refsCowCopyEnabled && !sparseEnabled,
         telemetrySource,
         linkedIssue: submitLinkedIssueNumber,

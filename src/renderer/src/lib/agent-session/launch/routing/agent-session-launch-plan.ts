@@ -38,7 +38,10 @@ import type {
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { NativeChatLaunchPromptDelivery } from '../prompt/native-chat-launch-prompt-delivery'
 import type { StructuredAgentLaunchOptions } from '../structured-agent-session-launch-callers'
-import type { AgentTeamSelection } from '../../../../../../shared/repository/agent-team-template'
+import type {
+  AgentTeamSelection,
+  AgentTeamTemplate
+} from '../../../../../../shared/repository/agent-team-template'
 
 export type AgentLaunchSurface = 'chat' | 'terminal'
 
@@ -56,6 +59,8 @@ export type AgentSessionLaunchRequest = AgentLaunchRouteArgs & {
   chatLaunchOptions?: Readonly<Record<string, string>>
   /** Structured team choice the host freezes for the new session. */
   agentTeam?: AgentTeamSelection
+  /** Host-mapped team content for the frozen choice. */
+  agentTeamTemplate?: AgentTeamTemplate
 }
 
 /** Carry the decided route and delivery fields in memory so post-create launches and same-session retries reuse them without re-resolving. */
@@ -79,6 +84,7 @@ export type AgentSessionLaunchVerdict = Pick<
   launchOptions?: Readonly<Record<string, string>>
   chatLaunchOptions?: Readonly<Record<string, string>>
   agentTeam?: AgentTeamSelection
+  agentTeamTemplate?: AgentTeamTemplate
 }
 
 export type AgentSessionStructuredFeasibilityRequest = AgentLaunchRouteArgs & {
@@ -124,7 +130,8 @@ function structuredLaunchOptions(verdict: AgentSessionLaunchVerdict): Structured
     ...(verdict.chatLaunchOptions !== undefined || verdict.launchOptions !== undefined
       ? { launchOptions: verdict.chatLaunchOptions ?? verdict.launchOptions }
       : {}),
-    ...(verdict.agentTeam ? { agentTeam: verdict.agentTeam } : {})
+    ...(verdict.agentTeam ? { agentTeam: verdict.agentTeam } : {}),
+    ...(verdict.agentTeamTemplate ? { agentTeamTemplate: verdict.agentTeamTemplate } : {})
   }
 }
 
@@ -319,6 +326,7 @@ export function planAgentSessionLaunch(
     ...(request.chatLaunchOptions !== undefined
       ? { chatLaunchOptions: request.chatLaunchOptions }
       : {}),
-    ...(request.agentTeam ? { agentTeam: request.agentTeam } : {})
+    ...(request.agentTeam ? { agentTeam: request.agentTeam } : {}),
+    ...(request.agentTeamTemplate ? { agentTeamTemplate: request.agentTeamTemplate } : {})
   })
 }

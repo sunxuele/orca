@@ -71,10 +71,15 @@ export function assertTeamReuseTarget(
   ) {
     throw new Error('The selected conversation runs on a different execution host')
   }
-  if (member.model && record.options?.model !== member.model) {
-    throw new Error('The selected conversation uses a different model than this step')
-  }
-  if (member.effort && record.options?.effort !== member.effort) {
+  if (member.model) {
+    if (record.options?.model !== member.model) {
+      throw new Error('The selected conversation uses a different model than this step')
+    }
+    // 同模型显式清除 effort 后，旧会话仍保留旧思考强度，不能继续复用。
+    if (record.options?.effort !== member.effort) {
+      throw new Error('The selected conversation uses a different thinking effort than this step')
+    }
+  } else if (member.effort && record.options?.effort !== member.effort) {
     throw new Error('The selected conversation uses a different thinking effort than this step')
   }
   if (!db.getWorkerTerminalResourceByHandle(dispatch.assignee_handle)) {

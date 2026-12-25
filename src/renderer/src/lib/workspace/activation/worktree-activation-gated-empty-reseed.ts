@@ -2,18 +2,15 @@ import {
   gateWorktreeAgentActivation,
   type WorktreeAgentActivationOutcome
 } from './worktree-agent-activation-gate'
-import {
-  reseedGatedEmptyWorkspace,
-  type GatedEmptyWorkspaceReseedIntent
-} from './initial-surface/worktree-initial-terminal-seeding'
+import { reseedGatedEmptyWorkspace } from './initial-surface/worktree-initial-terminal-seeding'
+import { waitAndReseedEmptyWorkspaceDefaultSurface } from './initial-surface/empty-workspace-default-team-wait'
 import {
   emptyWorkspaceDefaultChatAwaitsDetection,
-  loadEmptyWorkspaceDefaultChatDetection
+  emptyWorkspaceDefaultTeamAwaitsMapping
 } from './initial-surface/empty-workspace-default-agent-chat'
 import {
-  claimEmptyWorkspaceDefaultSurface,
   isEmptyWorkspaceDefaultSurfacePending,
-  releaseEmptyWorkspaceDefaultSurface
+  type GatedEmptyWorkspaceReseedIntent
 } from './initial-surface/empty-workspace-default-surface-claims'
 
 const latestReseedIntentByGate = new WeakMap<
@@ -37,22 +34,19 @@ export function gateAndReseedEmptyWorkspace(
     }
     const awaitsDetection =
       intent.seedUserDefaultSurface && emptyWorkspaceDefaultChatAwaitsDetection(workspaceKey)
-    if (!awaitsDetection && !isEmptyWorkspaceDefaultSurfacePending(workspaceKey)) {
+    const awaitsTeam =
+      intent.seedUserDefaultSurface && emptyWorkspaceDefaultTeamAwaitsMapping(workspaceKey)
+    const pending = isEmptyWorkspaceDefaultSurfacePending(workspaceKey)
+    if (!awaitsDetection && !awaitsTeam && !pending) {
       reseedGatedEmptyWorkspace(workspaceKey, intent)
       return
     }
-    // Why: the default agent depends on the host's list; seeding before it loads locks in a shell.
+    // Why: the default agent depends on the host's list, and a paired host's team models need
+    // confirmation; seeding before either settles locks in a shell or the unmapped team.
     // A wait already pending takes this later intent instead, so the latest activation wins.
-    if (!claimEmptyWorkspaceDefaultSurface(workspaceKey, intent)) {
-      return
-    }
-    const settle = (): void => {
-      const latestIntent = releaseEmptyWorkspaceDefaultSurface(workspaceKey)
-      // Re-checks the active workspace, host, and emptiness the wait may have changed.
-      if (latestIntent) {
-        reseedGatedEmptyWorkspace(workspaceKey, latestIntent)
-      }
-    }
-    void loadEmptyWorkspaceDefaultChatDetection(workspaceKey).then(settle, settle)
+    waitAndReseedEmptyWorkspaceDefaultSurface(workspaceKey, intent, {
+      awaitDetection: awaitsDetection || pending,
+      reseed: (next) => reseedGatedEmptyWorkspace(workspaceKey, next)
+    })
   })
 }

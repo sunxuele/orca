@@ -19,9 +19,12 @@ import {
 import { toast } from 'sonner'
 import {
   projectCoordinatorLaunchOptions,
-  resolveAgentTeamForProject,
+  resolveAgentTeamLaunchForProject,
   worktreeAgentTeamSetting
 } from '@/lib/project-agent-team'
+import { resolveRemoteTeamLaunch } from '@/lib/agent-session/launch/remote-team-launch'
+import { composeWorktreeId } from '../../../../../shared/worktree/id'
+import type { AgentTeamTemplate } from '../../../../../shared/repository/agent-team-template'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { getComposerMemberBaseBranches } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
 
@@ -43,6 +46,7 @@ type QuickSubmitActionInput = Pick<
   | 'requiresExplicitSetupChoice'
   | 'resolvePendingSmartGitHubSubmit'
   | 'selectedRepo'
+  | 'selectedRepoTarget'
   | 'selectedRepoRequiresConnection'
   | 'selectedTargetNeedsVisibleHost'
   | 'selectedWorkspaceTarget'
@@ -74,6 +78,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     requiresExplicitSetupChoice,
     resolvePendingSmartGitHubSubmit,
     selectedRepo,
+    selectedRepoTarget,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
     selectedWorkspaceTarget,
@@ -95,7 +100,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       if (isProjectGroupTarget) {
         // A project group has no project team, so only an explicit template can start one.
         const folderTeam = options?.launchProjectTeam
-          ? resolveAgentTeamForProject(useAppStore.getState(), null, teamSelection)
+          ? (resolveAgentTeamLaunchForProject(useAppStore.getState(), null, teamSelection)?.team ??
+            null)
           : null
         if (options?.launchProjectTeam && !folderTeam) {
           return
@@ -121,23 +127,12 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         showProjectRequiredError()
         return
       }
-      const agentTeam = options?.launchProjectTeam
-        ? resolveAgentTeamForProject(useAppStore.getState(), selectedRepo, teamSelection)
+      const baseTeamLaunch = options?.launchProjectTeam
+        ? resolveAgentTeamLaunchForProject(useAppStore.getState(), selectedRepo, teamSelection)
         : null
+      const agentTeam = baseTeamLaunch?.team ?? null
       if (options?.launchProjectTeam && !agentTeam) {
         return
-      }
-      const agentTeamSetting = options?.agentTeamSetting ?? worktreeAgentTeamSetting(teamSelection)
-      const launchAgent = agentTeam?.coordinator.agent ?? requestedAgent
-      const launchOptions = {
-        ...options,
-        ...(agentTeam
-          ? {
-              agentTeam,
-              launchInputs: projectCoordinatorLaunchOptions(agentTeam)
-            }
-          : {}),
-        ...(agentTeamSetting ? { agentTeamSetting } : {})
       }
 
       if (
@@ -190,6 +185,54 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       }
 
       setCreateError(null)
+
+      let launchTeam = agentTeam
+      let launchTeamSelection = teamSelection
+      let launchTeamTemplate: AgentTeamTemplate | undefined
+      if (agentTeam && selectedRepoTarget?.kind === 'environment') {
+        try {
+          const mappedTeam = await resolveRemoteTeamLaunch({
+            target: selectedRepoTarget,
+            worktreeId: composeWorktreeId(selectedRepo.id, selectedRepo.path),
+            team: agentTeam,
+            selection: teamSelection,
+            template: baseTeamLaunch?.template ?? null
+          })
+          if (isSubmissionCancelled()) {
+            return
+          }
+          if (!mappedTeam) {
+            return
+          }
+          launchTeam = mappedTeam.team
+          launchTeamSelection = mappedTeam.selection
+          launchTeamTemplate = mappedTeam.template
+        } catch (error) {
+          if (isSubmissionCancelled()) {
+            return
+          }
+          const formattedError = formatWorkspaceCreateError(error)
+          setCreateError(formattedError)
+          toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
+          return
+        }
+      }
+      const agentTeamSetting = options?.agentTeamSetting ?? worktreeAgentTeamSetting(teamSelection)
+      const launchAgent = launchTeam?.coordinator.agent ?? requestedAgent
+      const launchOptions = {
+        ...options,
+        ...(launchTeam
+          ? {
+              agentTeam: launchTeam,
+              ...(launchTeamSelection !== options?.agentTeamSelection
+                ? { agentTeamSelection: launchTeamSelection }
+                : {}),
+              ...(launchTeamTemplate ? { agentTeamTemplate: launchTeamTemplate } : {}),
+              launchInputs: projectCoordinatorLaunchOptions(launchTeam)
+            }
+          : {}),
+        ...(agentTeamSetting ? { agentTeamSetting } : {})
+      }
 
       // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
       // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
@@ -303,6 +346,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       requiresExplicitSetupChoice,
       resolvePendingSmartGitHubSubmit,
       selectedRepo,
+      selectedRepoTarget,
       selectedRepoRequiresConnection,
       selectedTargetNeedsVisibleHost,
       selectedWorkspaceTarget,

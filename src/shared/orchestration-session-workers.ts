@@ -68,6 +68,12 @@ export type OrchestrationSessionWorkersResult = {
   tasks?: OrchestrationSessionTask[]
   /** The frozen team this session started with, when it was launched as a team coordinator. */
   team?: RepoAgentTeam | null
+  /** The workspace frozen into this session's team binding. Absent on older hosts and unbound chats. */
+  workspaceId?: string
+  /** The coordinator agent frozen into this session's team binding. Absent on older hosts and unbound chats. */
+  provider?: string
+  /** The template this session's team binding came from; null for an inline team. Absent on older hosts. */
+  templateId?: string | null
   /** The host announces each worker a session starts or settles (orchestrationSessionWorkersChanged);
    *  absent on older hosts, whose readers re-read on each new transcript row instead. */
   workerNotices?: true

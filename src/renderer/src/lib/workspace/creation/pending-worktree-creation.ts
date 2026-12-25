@@ -18,6 +18,7 @@ import type {
 } from '../../../../../shared/worktree/create-types'
 import type {
   AgentTeamSelection,
+  AgentTeamTemplate,
   WorktreeAgentTeamSetting
 } from '../../../../../shared/repository/agent-team-template'
 import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
@@ -96,6 +97,8 @@ export type WorktreeCreationRequest = {
   agentTeam?: WorktreeAgentTeamSetting
   /** The first conversation's own structured choice, frozen by the creating host. */
   agentTeamSelection?: AgentTeamSelection
+  /** Host-mapped team content delivered with that frozen choice. */
+  agentTeamTemplate?: AgentTeamTemplate
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number
   linkedPR?: number

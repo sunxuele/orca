@@ -3,7 +3,11 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { OrchestrationTeamWrite } from '../db/reader-worker/orchestration-writer-protocol'
 import { runTeamCommandInWorker, runTeamReportInWorker } from './team-write-transactions'
-import { writeTeamPlanInWorker, writeTeamSessionBindingInWorker } from './team-store-writes'
+import {
+  writeTeamPlanInWorker,
+  writeTeamSessionBindingInWorker,
+  writeTeamSessionRemapInWorker
+} from './team-store-writes'
 
 export function runTeamWriteOnMain(db: OrchestrationDb, write: OrchestrationTeamWrite): unknown {
   switch (write.op) {
@@ -30,5 +34,7 @@ export function runTeamWriteOnMain(db: OrchestrationDb, write: OrchestrationTeam
         write.fingerprint,
         write.workerAutoReleaseEnabled
       )
+    case 'remap':
+      return writeTeamSessionRemapInWorker(db, write)
   }
 }

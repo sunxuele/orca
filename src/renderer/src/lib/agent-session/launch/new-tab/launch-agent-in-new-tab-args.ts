@@ -5,7 +5,10 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 import type { LaunchAgentInNewTabRequest } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import type { NativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import type { AgentTeamSelection } from '../../../../../../shared/repository/agent-team-template'
+import type {
+  AgentTeamSelection,
+  AgentTeamTemplate
+} from '../../../../../../shared/repository/agent-team-template'
 
 export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   requestedSurface?: AgentSessionLaunchRequest['requestedSurface']
@@ -32,6 +35,8 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   chatSessionOptions?: Readonly<Record<string, string>>
   /** The team choice a structured chat freezes before its first turn; terminals ignore it. */
   agentTeam?: AgentTeamSelection
+  /** Host-mapped team content for the frozen choice, overriding the client template by id. */
+  agentTeamTemplate?: AgentTeamTemplate
   /** On terminals, a flag `agentArgs` sets itself wins over the inherited saved choice. */
   sessionOptionsYieldToAgentArgs?: true
   initialCwd?: string | null
