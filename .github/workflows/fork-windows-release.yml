@@ -20,6 +20,11 @@ on:
         required: false
         type: boolean
         default: false
+      template_run_id:
+        description: Optional run id whose already-qualified orcad-template artifact should be reused
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -41,6 +46,7 @@ jobs:
       # Only the full path uses it; the skip path has no macOS lane.
       macos_arm_runner: macos-26
       skip_macos: ${{ inputs.skip_macos }}
+      reuse_artifact_run_id: ${{ inputs.template_run_id }}
 
   release-windows:
     if: github.repository == 'sunxuele/orca'

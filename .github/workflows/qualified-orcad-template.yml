@@ -27,6 +27,10 @@ on:
         description: Qualify a Windows/Linux-only template, with no macOS runners or darwin slots.
         type: boolean
         default: false
+      reuse_artifact_run_id:
+        description: Reuse the qualified template artifact uploaded by this workflow run id.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -36,6 +40,9 @@ env:
 
 jobs:
   cache:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -60,6 +67,15 @@ jobs:
           path: .build/workflow-policy
           sparse-checkout: .github
           persist-credentials: false
+      - name: Download already-qualified template artifact
+        if: inputs.reuse_artifact_run_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: out/orcad-template
+          run-id: ${{ inputs.reuse_artifact_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
       # The CLI embeds its source commit; tree equality alone cannot identify its bytes.
       - name: Identify today's exact source tree
         id: identity
@@ -79,7 +95,7 @@ jobs:
           key: ${{ steps.identity.outputs.key }}
       - name: Validate the restored template
         id: validate
-        if: steps.restore.outputs.cache-hit == 'true' && steps.restore.outcome == 'success'
+        if: (steps.restore.outputs.cache-hit == 'true' && steps.restore.outcome == 'success') || inputs.reuse_artifact_run_id != ''
         shell: bash
         env:
           ORCA_ORCAD_STANDALONE_BUN: ${{ inputs.standalone_bun && '1' || '0' }}
