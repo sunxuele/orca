@@ -39,7 +39,7 @@ jobs:
       ref: refs/tags/${{ inputs.tag }}
       fast_runners: false
       # Only the full path uses it; the skip path has no macOS lane.
-      macos_arm_runner: macos-15
+      macos_arm_runner: macos-26
       skip_macos: ${{ inputs.skip_macos }}
 
   release-windows:
@@ -211,7 +211,7 @@ jobs:
   release-macos:
     if: github.repository == 'sunxuele/orca' && !inputs.skip_macos
     needs: orcad-template
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     permissions:
       contents: read
