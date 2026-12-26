@@ -3,6 +3,11 @@ import {
   resolveZcodeV2Paths,
   zcodeBuiltinProviderConfigCandidates
 } from './zcode-model-config-files'
+import {
+  isZhipuAccountProviderEnabled,
+  resolveZcodeAccountSession,
+  type ZcodeAccountSession
+} from './zcode-account-session'
 import { readZcodeJsonFile, recordValue, stringList, uniqueInOrder } from './zcode-model-json'
 import { parseModelRules, resolveModelConfig, type ZcodeModelRule } from './zcode-model-rules'
 import {
@@ -66,10 +71,10 @@ function resolveProvider(input: {
   personalRule?: ZcodeProviderRule
   templates: ReadonlyMap<string, ZcodeProviderConfig>
   rules: readonly ZcodeModelRule[]
-  credentialKeys: ReadonlySet<string>
+  accountSession: ZcodeAccountSession
   hasBuiltinModelRules: boolean
 }): ResolvedProvider {
-  const { providerId, builtinRule, personalRule, templates, rules, credentialKeys } = input
+  const { providerId, builtinRule, personalRule, templates, rules, accountSession } = input
   const templateId = personalRule?.templateId ?? builtinRule?.templateId ?? undefined
   const template = templateId ? templates.get(templateId) : undefined
   let config: ZcodeProviderConfig = template ? { ...template } : {}
@@ -85,7 +90,11 @@ function resolveProvider(input: {
   const ruleEnabled = personalRule?.enabled ?? builtinRule?.enabled ?? true
   const enabled =
     accessType === 'zhipu-account'
-      ? credentialKeys.has(`account-provider:${providerId}:identity`)
+      ? isZhipuAccountProviderEnabled({
+          providerId,
+          access: access ?? {},
+          session: accountSession
+        })
       : ruleEnabled !== false
   const api = recordValue(config.api)
   const models: ZcodeModelCatalogEntry[] = []
@@ -175,14 +184,19 @@ export async function readZcodeModelCatalog(input: {
   homePath: string
   command?: string
 }): Promise<ZcodeModelCatalog> {
-  const { personalConfigPath, credentialsPath } = resolveZcodeV2Paths(input)
-  const [personalRaw, credentialsRaw, builtinRaw] = await Promise.all([
+  const { personalConfigPath, credentialsPath, settingPath } = resolveZcodeV2Paths(input)
+  const [personalRaw, credentialsRaw, settingRaw, builtinRaw] = await Promise.all([
     readZcodeJsonFile(personalConfigPath),
     readZcodeJsonFile(credentialsPath),
+    readZcodeJsonFile(settingPath),
     readBuiltinProviderConfig(input)
   ])
   const credentials = recordValue(credentialsRaw)
   const credentialKeys = new Set(credentials ? Object.keys(credentials) : [])
+  const accountSession = resolveZcodeAccountSession({
+    credentialKeys,
+    setting: settingRaw
+  })
   const builtinRoot = recordValue(recordValue(builtinRaw)?.config)
   const builtinProviderConfig = recordValue(builtinRoot?.providerConfigRules)
   const builtinRules = parseProviderRules(builtinProviderConfig?.providerRules)
@@ -205,7 +219,7 @@ export async function readZcodeModelCatalog(input: {
       ...(personalRule ? { personalRule } : {}),
       templates,
       rules,
-      credentialKeys,
+      accountSession,
       hasBuiltinModelRules: builtinModelRules.length > 0
     })
     providerGroups.set(providerId, provider.group)

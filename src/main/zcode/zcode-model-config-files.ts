@@ -22,7 +22,7 @@ function userPath(value: string, homePath: string): string {
 export function resolveZcodeV2Paths(input: {
   env: Readonly<Record<string, string | undefined>>
   homePath: string
-}): { personalConfigPath: string; credentialsPath: string } {
+}): { personalConfigPath: string; credentialsPath: string; settingPath: string } {
   const base = userPath(
     stringValue(input.env.ZCODE_DATA_BASE_DIR) ?? input.homePath,
     input.homePath
@@ -33,7 +33,8 @@ export function resolveZcodeV2Paths(input: {
     personalConfigPath: personalOverride
       ? userPath(personalOverride, input.homePath)
       : join(v2Dir, 'provider_config.json'),
-    credentialsPath: join(v2Dir, 'credentials.json')
+    credentialsPath: join(v2Dir, 'credentials.json'),
+    settingPath: join(v2Dir, 'setting.json')
   }
 }
 
@@ -117,6 +118,11 @@ export function zcodeModelConfigFiles(input: {
   homePath: string
   command?: string
 }): string[] {
-  const { personalConfigPath, credentialsPath } = resolveZcodeV2Paths(input)
-  return [personalConfigPath, credentialsPath, ...zcodeBuiltinProviderConfigCandidates(input)]
+  const { personalConfigPath, credentialsPath, settingPath } = resolveZcodeV2Paths(input)
+  return [
+    personalConfigPath,
+    credentialsPath,
+    settingPath,
+    ...zcodeBuiltinProviderConfigCandidates(input)
+  ]
 }
