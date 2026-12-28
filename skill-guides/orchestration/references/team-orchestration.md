@@ -427,20 +427,27 @@ that plan is a `rerun`.
 ## Conversation reuse
 
 Reuse continues an existing worker session, preserving its context and workspace changes. Orca
-validates the recorded relation; the coordinator decides whether that context actually helps.
+validates technical eligibility and the recorded relation only; whether that context helps is the
+coordinator's call.
 
+- **Relevance**: reuse only to directly continue the same task, feature, bug, or deliverable and only
+  when the original context is useful. Use `fresh` for independent requirements, unrelated work, or
+  uncertain relevance. A shared project, module, responsibility, or tech stack, or an idle
+  conversation, is not a reuse reason. Cross-plan reuse needs a direct relation; if unconfirmed, use
+  `fresh`.
 - **New plan step, same plan**: set `"execution":"reuse"` and only `"reuseStepKey":"<dependency>"`.
   Omitted `reusePlanId` means this plan. The source must be a reachable dependency with the same
   member. Plan creation checks the graph relation; Orca pins the dependency's accepted attempt when
   the step is actually scheduled. Do not send `reuseDispatchId` here.
 - **New plan step, earlier plan**: set `"execution":"reuse"`, `"reusePlanId":"<plan ID>"`, and
   `"reuseStepKey":"<step>"`. The source plan must be `completed` and the source step `accepted` in
-  the same coordinator session and workspace. Add `reuseDispatchId` to pin one attempt; omit it to
-  use the latest completed attempt.
-- **Rework or rerun**: `"reuse"` may explicitly continue the same step's earlier attempt, a reachable
-  dependency in the plan, or an accepted step of an earlier completed plan. A bare `reuseDispatchId`
-  is resolved against this plan; when it belongs to another step, that step must be an accepted
-  reachable dependency.
+  the same coordinator session and workspace, and the new step must directly continue that work.
+  Add `reuseDispatchId` to pin one attempt; omit it to use the latest completed attempt.
+- **Rework or rerun**: omitted `execution` or `"auto"` prefers the same step's previous available
+  conversation. `"reuse"` may explicitly continue that earlier attempt, a reachable dependency in
+  the plan, or an accepted step of an earlier completed plan. A bare `reuseDispatchId` is resolved
+  against this plan; when it belongs to another step, that step must be an accepted reachable
+  dependency.
 - **Eligibility**: the source step must use the same member, agent, model, and thinking effort; the
   coordinator session, workspace, and execution host must match; and the source dispatch must be
   settled (completed, or the step's own earlier attempt). A busy, lost, superseded, or otherwise
@@ -448,7 +455,8 @@ validates the recorded relation; the coordinator decides whether that context ac
 - **Fallback**: an implicit `auto` reuse that cannot continue falls back to a fresh launch. Explicit
   `reuse` fails instead of silently starting a new conversation.
 - A new plan never guesses from task wording or repository matching. Omitted execution and legacy
-  `"auto"` on a new plan always mean `fresh`.
+  `"auto"` on a new plan always mean `fresh`; cross-plan reuse must be specified explicitly with
+  `reusePlanId` and `reuseStepKey`.
 
 ## Waiting and waking
 
