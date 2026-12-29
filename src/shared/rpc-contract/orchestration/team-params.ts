@@ -27,6 +27,8 @@ const rerun = z.strictObject({
 const step = z.strictObject({
   key: stepKey,
   memberId: z.uuid(),
+  /** 可选的简短复用线索，供 inspect 的 conversations[] 展示；不自动选择会话。 */
+  topic: z.string().trim().min(1).max(64).optional(),
   /** A new plan treats auto like fresh; rerun/rework resolves auto against the step's own history. */
   execution: z.enum(['auto', 'fresh', 'reuse']).default('auto'),
   reusePlanId: text.optional(),

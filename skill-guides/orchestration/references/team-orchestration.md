@@ -89,10 +89,12 @@ after it settled, so the returned revisions are current.
 Without `planId`, the summary returns only unclosed (`active`) plans with `id`, `revision`, `status`,
 and steps (`key`, `memberId`, `taskId`, `attempt`, `status`); closed plans are omitted. The frozen
 `team` appears once at top level rather than on each plan. `conversations` lists only each step's
-current attempt as `{ planId, stepKey, memberId, dispatchId }`; eligibility and ownership checks are
-unchanged, and earlier attempts remain available in full view. The summary skips report bodies,
-errors, objectives, reviews and earlier attempts. With `planId`, the summary still returns that one
-plan with its `team` and all of its conversation references.
+current attempt as `{ planId, stepKey, memberId, dispatchId, topic }`; `topic` is the step's short
+topic, or a single-line excerpt (up to 64 characters) of its objective when none was provided.
+Eligibility and ownership checks are unchanged, and earlier attempts remain available in full view.
+The summary skips report bodies, errors, full objectives, reviews and earlier attempts. With
+`planId`, the summary still returns that one plan with its `team` and all of its conversation
+references.
 
 For a step notification or review, use `{ "operation": "inspect", "planId": "<plan ID>" }`.
 It returns the plan's latest `revision`, `team`, `objective`, and steps with `execution`/reuse
@@ -109,11 +111,12 @@ Omitting both `planId` and `view` still returns all visible plans in full. The f
   `status`, `report`, `error`, `history`, `review`, and optional `assignedAt`, `reportedAt`,
   `reviewedAt` timestamps (ISO).
 - `conversations`: completed dispatches the coordinator may continue, each with `planId`, `stepKey`,
-  `memberId`, `taskId`, `dispatchId`, and `sessionId`. Orca lists only sources that pass the same
-  eligibility check as a dispatch: the conversation is recoverable on this host, its terminal is not
-  busy, and no newer dispatch supersedes it. This full shape includes earlier attempts; the
-  no-`planId` summary uses the slimmer current-attempt form described above. A worker's inspect sees
-  the plan state but not conversations it does not own.
+  `memberId`, `taskId`, `dispatchId`, `sessionId`, and `topic` (the step's short topic or objective
+  excerpt, as in the summary). Orca lists only sources that pass the same eligibility check as a
+  dispatch: the conversation is recoverable on this host, its terminal is not busy, and no newer
+  dispatch supersedes it. This full shape includes earlier attempts; the no-`planId` summary uses
+  the slimmer current-attempt form described above. A worker's inspect sees the plan state but not
+  conversations it does not own.
 
 When the caller is a team-bound coordinator without an active dispatch and supplies no `planId`, the
 summary carries a top-level `team`: the frozen roster (member IDs, responsibilities, models, and
@@ -262,6 +265,7 @@ restores the previous coordinator options.
     {
       "key": "audit",
       "memberId": "<roster UUID>",
+      "topic": "audit current flow",
       "execution": "fresh",
       "objective": "<self-contained work>",
       "dependsOn": [],
@@ -270,6 +274,7 @@ restores the previous coordinator options.
     {
       "key": "fix",
       "memberId": "<roster UUID>",
+      "topic": "fix failing path",
       "objective": "<work that consumes the audit>",
       "dependsOn": ["audit"],
       "acceptance": ["<verifiable criterion>", "<check that must pass>"]
@@ -282,6 +287,9 @@ Field rules:
 
 - `step.key` matches `^[a-zA-Z0-9_-]{1,64}$` and must be unique in the plan.
 - `memberId` is a UUID from the plan's `team.workers`; a step from an unknown member is rejected.
+- `topic` is an optional short reuse clue, 1–64 characters after trimming; the coordinator should
+  provide one. Without it, `inspect` uses a short objective excerpt. It never selects a conversation
+  automatically.
 - `dependsOn` names existing step keys (up to 32). The dependency graph must be acyclic; Orca stores
   the stable topological order.
 - `acceptance` needs 1–16 non-empty criteria. They are delivered to the worker and are the standard
@@ -430,16 +438,19 @@ Reuse continues an existing worker session, preserving its context and workspace
 validates technical eligibility and the recorded relation only; whether that context helps is the
 coordinator's call.
 
-- **Relevance**: reuse only to directly continue the same task, feature, bug, or deliverable and only
-  when the original context is useful. Use `fresh` for independent requirements, unrelated work, or
-  uncertain relevance. A shared project, module, responsibility, or tech stack, or an idle
-  conversation, is not a reuse reason. Cross-plan reuse needs a direct relation; if unconfirmed, use
-  `fresh`.
+- **Check candidates first**: before planning, check `inspect` summary `conversations`; each row's
+  `topic` is the step's short topic or a single-line excerpt (up to 64 characters) of its objective.
+  Treat it only as a clue: never select by string matching. When a candidate directly continues the
+  same task, feature, bug, or deliverable and its context helps, prefer explicit reuse; otherwise
+  (unrelated, no usable source, or still uncertain after checking) use `fresh`. Cross-plan reuse
+  needs a direct relation; if unconfirmed, use `fresh`. A shared project, module, responsibility, or
+  tech stack, or an idle conversation, is not a reuse reason. The summary clue is normally enough;
+  read full view or history only when needed.
 - **New plan step, same plan**: set `"execution":"reuse"` and only `"reuseStepKey":"<dependency>"`.
   Omitted `reusePlanId` means this plan. The source must be a reachable dependency with the same
   member. Plan creation checks the graph relation; Orca pins the dependency's accepted attempt when
   the step is actually scheduled. Do not send `reuseDispatchId` here.
-- **New plan step, earlier plan**: set `"execution":"reuse"`, `"reusePlanId":"<plan ID>"`, and
+- **New plan step, earlier plan**: prefer `"execution":"reuse"` with `"reusePlanId":"<plan ID>"` and
   `"reuseStepKey":"<step>"`. The source plan must be `completed` and the source step `accepted` in
   the same coordinator session and workspace, and the new step must directly continue that work.
   Add `reuseDispatchId` to pin one attempt; omit it to use the latest completed attempt.

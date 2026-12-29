@@ -5,6 +5,17 @@ import type { WorkerFollowUp } from '../../rpc/methods/orchestration/worker/foll
 import type { TeamPlan } from './team-plan-types'
 import { assertTeamReuseTarget, type TeamReuseTarget } from './team-reuse-target'
 
+const TOPIC_MAX_LENGTH = 64
+
+/** 复用线索只输出步骤短主题；缺省时用目标单行短摘，避免带出完整长目标、报告或历史。 */
+function conversationTopic(step: TeamPlan['steps'][number]) {
+  const topic = step.topic?.trim()
+  if (topic) {
+    return topic
+  }
+  return step.objective.replace(/\s+/g, ' ').trim().slice(0, TOPIC_MAX_LENGTH).trimEnd()
+}
+
 /** 列出主 Agent 所属计划中现在可复用的已结算会话，用与派发相同的资格校验排除失效来源。 */
 export function teamConversations(db: OrchestrationDb, plans: readonly TeamPlan[]) {
   return plans.flatMap((plan) =>
@@ -26,7 +37,8 @@ export function teamConversations(db: OrchestrationDb, plans: readonly TeamPlan[
             memberId: step.memberId,
             taskId,
             dispatchId: dispatch.id,
-            sessionId: dispatch.assignee_orca_session_id
+            sessionId: dispatch.assignee_orca_session_id,
+            topic: conversationTopic(step)
           }
         ]
       })
@@ -39,11 +51,12 @@ export function summarizeTeamConversations(db: OrchestrationDb, plans: readonly 
   const currentTaskIds = new Set(plans.flatMap((plan) => plan.steps.map((step) => step.taskId)))
   return teamConversations(db, plans)
     .filter((row) => currentTaskIds.has(row.taskId))
-    .map(({ planId, stepKey, memberId, dispatchId }) => ({
+    .map(({ planId, stepKey, memberId, dispatchId, topic }) => ({
       planId,
       stepKey,
       memberId,
-      dispatchId
+      dispatchId,
+      topic
     }))
 }
 

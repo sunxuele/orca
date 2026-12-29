@@ -71,6 +71,7 @@ export const TeamPlanState = lazyZodSchema(() =>
       z.object({
         key: z.string(),
         memberId: z.string(),
+        topic: z.string().optional(),
         /** A new plan stores fresh; rerun/rework may keep auto to prefer this step's prior session. */
         execution: z.enum(['auto', 'fresh', 'reuse']).default('auto'),
         /** Explicit source relation; both are present when reuse crosses plans or steps. */

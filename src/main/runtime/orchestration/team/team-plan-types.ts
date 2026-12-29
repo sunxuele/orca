@@ -24,6 +24,7 @@ export type TeamStepHistoryEntry = {
 export type TeamPlanStep = {
   key: string
   memberId: string
+  topic?: string
   execution: 'auto' | 'fresh' | 'reuse'
   reusePlanId?: string
   reuseStepKey?: string

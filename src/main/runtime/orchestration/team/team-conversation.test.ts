@@ -179,7 +179,8 @@ it('lists only conversations the dispatcher would accept, dropping lost, busy, a
     memberId,
     taskId: persisted.steps.find((row) => row.key === 'live')!.taskId,
     dispatchId: liveDispatchId,
-    sessionId: liveSession
+    sessionId: liveSession,
+    topic: 'live'
   })
   expect(listed.find((row) => row.stepKey === 'old')?.dispatchId).toBe(currentOldDispatchId)
 })

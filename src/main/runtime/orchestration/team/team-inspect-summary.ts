@@ -4,16 +4,20 @@ import { summarizeTeamConversations, teamConversations } from './team-conversati
 import type { TeamPlan, TeamSessionBinding } from './team-plan-types'
 
 /** 摘要只留调度所需进度；总览把冻结团队提到顶层一次，避免每个计划重复完整名单。 */
-export function summarizeTeamPlan(plan: TeamPlan, options: { includeTeam?: boolean } = {}) {
-  const { includeTeam = true } = options
+export function summarizeTeamPlan(
+  plan: TeamPlan,
+  options: { includeTeam?: boolean; includeTopic?: boolean } = {}
+) {
+  const { includeTeam = true, includeTopic = false } = options
   return {
     id: plan.id,
     revision: plan.revision,
     status: plan.status,
     ...(includeTeam ? { team: plan.team } : {}),
-    steps: plan.steps.map(({ key, memberId, taskId, attempt, status }) => ({
+    steps: plan.steps.map(({ key, memberId, topic, taskId, attempt, status }) => ({
       key,
       memberId,
+      ...(includeTopic && topic !== undefined ? { topic } : {}),
       taskId,
       attempt,
       status
@@ -69,7 +73,7 @@ export function summarizeTeamInspect(
 ) {
   if (planId) {
     return {
-      plans: plans.map((plan) => summarizeTeamPlan(plan)),
+      plans: plans.map((plan) => summarizeTeamPlan(plan, { includeTopic: true })),
       conversations: teamConversations(db, owned)
     }
   }
@@ -97,6 +101,7 @@ export function projectTeamPlanForReview(plan: TeamPlan) {
       key: step.key,
       memberId: step.memberId,
       execution: step.execution,
+      ...(step.topic === undefined ? {} : { topic: step.topic }),
       ...(step.reusePlanId === undefined ? {} : { reusePlanId: step.reusePlanId }),
       ...(step.reuseStepKey === undefined ? {} : { reuseStepKey: step.reuseStepKey }),
       ...(step.reuseDispatchId === undefined ? {} : { reuseDispatchId: step.reuseDispatchId }),
