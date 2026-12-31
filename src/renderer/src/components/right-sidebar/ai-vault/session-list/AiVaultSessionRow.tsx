@@ -1,8 +1,8 @@
-import {
-  orcaChatGroupDeleteReason,
-  useOrcaChatDeleteHostReason
-} from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { Checkbox } from '@/components/ui/checkbox'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AiVaultSubagentResumeActions } from './AiVaultSessionSubagents'
 import { useCallback } from 'react'
@@ -24,8 +24,8 @@ import { SessionInlineDetails } from './AiVaultSessionDetails'
 import { latestSessionConversationTurn } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import { SessionRowTrailingActions } from './SessionRowTrailingActions'
-import { aiVaultSessionDeleteBlockedReason } from '../session-actions/ai-vault-session-deletability'
-import { useAiVaultSessionDeleteHost } from '../session-actions/ai-vault-session-delete-action'
+import { aiVaultSessionRuntimeEnvironmentId } from '../session-actions/ai-vault-session-deletability'
+import { aiVaultRowDeleteBlockedReason } from './ai-vault-row-delete-eligibility'
 import type { AiVaultSessionResumeActions } from '../session-actions/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
@@ -74,7 +74,10 @@ export function VaultSessionRow({
   onRequestDelete,
   searchHit,
   sourceHostLabel,
-  onPick
+  onPick,
+  batchChecked,
+  batchBlocked,
+  onToggleBatch
 }: {
   session: AiVaultSession
   liveState: AgentDotState | null
@@ -112,6 +115,9 @@ export function VaultSessionRow({
   sourceHostLabel?: string
   /** Set in `/resume`'s picker: a click resumes the row, and the row offers no other action. */
   onPick?: () => void
+  batchChecked?: boolean
+  batchBlocked?: boolean
+  onToggleBatch?: () => void
 }) {
   const t = useTranslate()
   const resumeLabel = isAntigravityReferenceSession(session)
@@ -121,26 +127,24 @@ export function VaultSessionRow({
   const { title, forked } = useAiVaultSessionDisplayTitle(session, originalPaneTarget)
   const detailsId = getSessionDetailsId(session.id)
   const latestTurn = latestSessionConversationTurn(session)
-  const deleteHost = useAiVaultSessionDeleteHost(session)
-  const chatDeleteHostReason = useOrcaChatDeleteHostReason(session.executionHostId)
-  // An Orca chat is deleted by the host that owns it; the agent's own transcript stays.
-  const deleteBlockedReason = session.structuredSession
-    ? onRequestDelete
-      ? isBotGroupMemberSession(session.structuredSession.sessionId)
-        ? orcaChatGroupDeleteReason(t)
-        : chatDeleteHostReason
-      : t(
-          'auto.components.right.sidebar.AiVaultSearchEvidence.sourceActionsUnavailable',
-          'The transcript source is unavailable.'
-        )
-    : onRequestDelete
-      ? aiVaultSessionDeleteBlockedReason(session, deleteHost, t)
-      : t(
-          'auto.components.right.sidebar.AiVaultSearchEvidence.sourceActionsUnavailable',
-          'The transcript source is unavailable.'
-        )
+  const capabilities = useRuntimeHostStatusSelector(
+    aiVaultSessionRuntimeEnvironmentId(session),
+    (entry) => lastVerifiedRuntimeStatus(entry)?.capabilities
+  )
+  const hostLabel = useAppStore((state) =>
+    selectExecutionHostDisplayLabel(state, session.executionHostId)
+  )
+  const deleteBlockedReason = aiVaultRowDeleteBlockedReason(
+    session,
+    Boolean(onRequestDelete),
+    capabilities,
+    () => hostLabel,
+    t
+  )
+  const batchMode = batchChecked !== undefined
+  const canToggleBatch = batchMode && !batchBlocked && !deleteBlockedReason
   const requestDelete = (): void => onRequestDelete?.(session)
-  const draggable = !resumeDisabled && !onPick
+  const draggable = !resumeDisabled && !onPick && !batchMode
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
     : t('auto.components.right.sidebar.AiVaultSessionRow.showDetails', 'Show Details')
@@ -176,7 +180,9 @@ export function VaultSessionRow({
     <div
       className={cn(
         'group/session-row flex w-full min-w-0 cursor-pointer flex-col border-b border-sidebar-border px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/55',
-        !detailsExpanded && 'min-h-[98px]'
+        !detailsExpanded && 'min-h-[98px]',
+        batchChecked && 'bg-sidebar-accent',
+        batchMode && !canToggleBatch && 'cursor-default hover:bg-transparent'
       )}
       onClick={(event) => {
         // Ignore portaled React clicks outside the row DOM so menu actions cannot expand the row.
@@ -184,14 +190,42 @@ export function VaultSessionRow({
         if (target instanceof Node && !event.currentTarget.contains(target)) {
           return
         }
-        if (onPick) {
+        if (batchMode) {
+          if (canToggleBatch) {
+            onToggleBatch?.()
+          }
+        } else if (onPick) {
           onPick()
         } else {
           onToggleDetails()
         }
       }}
     >
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
+      <div
+        className={cn(
+          'grid min-w-0 items-center gap-x-1',
+          batchMode ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_auto]'
+        )}
+      >
+        {batchMode && (
+          <div
+            className="mr-1 flex"
+            title={deleteBlockedReason ?? undefined}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Checkbox
+              size="sm"
+              checked={batchChecked}
+              disabled={!canToggleBatch}
+              aria-label={t(
+                'auto.components.right.sidebar.AiVaultPanel.batchSelectSession',
+                'Select {{title}}',
+                { title }
+              )}
+              onCheckedChange={onToggleBatch}
+            />
+          </div>
+        )}
         <div
           className={cn(
             'min-w-0 text-[13px] font-medium leading-5 text-foreground',
@@ -215,34 +249,36 @@ export function VaultSessionRow({
         >
           {forked ? <ForkMarkedName name={title} /> : title}
         </div>
-        <SessionRowTrailingActions
-          session={session}
-          detailsExpanded={detailsExpanded}
-          detailsId={detailsId}
-          detailsTooltip={detailsTooltip}
-          resumeDisabled={resumeDisabled}
-          resumeHidden={resumeHidden}
-          resumeLabel={resumeLabel}
-          worktreeInfo={worktreeInfo}
-          onToggleDetails={onToggleDetails}
-          onJumpToOriginalPane={onJumpToOriginalPane}
-          showJumpToWorktree={showJumpToWorktree}
-          onJumpToWorktree={onJumpToWorktree}
-          onResume={onResume}
-          onContinueInNewSession={onContinueInNewSession}
-          onResumeInNewChat={onResumeInNewChat}
-          onResumeInNewCli={onResumeInNewCli}
-          onCopyResume={onCopyResume}
-          onCopyId={onCopyId}
-          onCopyPath={onCopyPath}
-          onOpenLog={onOpenLog}
-          onRevealLog={onRevealLog}
-          onOpenCwd={onOpenCwd}
-          onRevealArtifacts={onRevealArtifacts}
-          deleteBlockedReason={deleteBlockedReason}
-          onRequestDelete={requestDelete}
-          actionsHidden={Boolean(onPick)}
-        />
+        {!batchMode && (
+          <SessionRowTrailingActions
+            session={session}
+            detailsExpanded={detailsExpanded}
+            detailsId={detailsId}
+            detailsTooltip={detailsTooltip}
+            resumeDisabled={resumeDisabled}
+            resumeHidden={resumeHidden}
+            resumeLabel={resumeLabel}
+            worktreeInfo={worktreeInfo}
+            onToggleDetails={onToggleDetails}
+            onJumpToOriginalPane={onJumpToOriginalPane}
+            showJumpToWorktree={showJumpToWorktree}
+            onJumpToWorktree={onJumpToWorktree}
+            onResume={onResume}
+            onContinueInNewSession={onContinueInNewSession}
+            onResumeInNewChat={onResumeInNewChat}
+            onResumeInNewCli={onResumeInNewCli}
+            onCopyResume={onCopyResume}
+            onCopyId={onCopyId}
+            onCopyPath={onCopyPath}
+            onOpenLog={onOpenLog}
+            onRevealLog={onRevealLog}
+            onOpenCwd={onOpenCwd}
+            onRevealArtifacts={onRevealArtifacts}
+            deleteBlockedReason={deleteBlockedReason}
+            onRequestDelete={requestDelete}
+            actionsHidden={Boolean(onPick)}
+          />
+        )}
       </div>
       {searchHit ? <AiVaultSearchEvidence hit={searchHit} /> : null}
       {!detailsExpanded && !searchHit ? (
@@ -290,7 +326,7 @@ export function VaultSessionRow({
       ) : null}
     </div>
   )
-  if (onPick) {
+  if (onPick || batchMode) {
     return body
   }
   return (

@@ -19,6 +19,12 @@ import {
   aiVaultSessionRuntimeEnvironmentId,
   type AiVaultSessionDeleteHost
 } from './ai-vault-session-deletability'
+import { canUseLocalAiVaultSessionPathActions } from './ai-vault-session-path-actions'
+import {
+  executeBatchDelete,
+  prepareBatchDelete,
+  requestAiVaultSessionDelete
+} from './ai-vault-session-delete-request'
 import {
   closeAiVaultSessionTabs,
   executeAiVaultSessionDeleteWithTabClose
@@ -74,13 +80,15 @@ async function runtimeHostLacksDelete(environmentId: string, hostLabel: string):
   }
 }
 
+type AiVaultDeleteActionOptions = {
+  refresh: (options: { force: boolean }) => Promise<void>
+  onDeleted?: (session: AiVaultSession) => void
+}
+
 export function useAiVaultSessionDeleteAction({
   refresh,
   onDeleted
-}: {
-  refresh: (options: { force: boolean }) => Promise<void>
-  onDeleted?: (session: AiVaultSession) => void
-}): (session: AiVaultSession) => Promise<void> {
+}: AiVaultDeleteActionOptions): (session: AiVaultSession) => Promise<void> {
   const confirm = useConfirmationDialog()
   const pendingSessionIds = useRef(new Set<string>())
 
@@ -141,16 +149,7 @@ export function useAiVaultSessionDeleteAction({
       try {
         const result = await executeAiVaultSessionDeleteWithTabClose({
           session,
-          requestDelete: () =>
-            window.api.aiVault.deleteSession({
-              agent: session.agent,
-              sessionId: session.sessionId,
-              filePath: session.filePath,
-              executionHostId: session.executionHostId,
-              ...(pairingRevision !== undefined
-                ? { expectedEnvironmentPairingRevision: pairingRevision }
-                : {})
-            })
+          requestDelete: () => requestAiVaultSessionDelete(session, pairingRevision)
         })
         if (
           result.outcome === 'rejected' &&
@@ -197,5 +196,82 @@ export function useAiVaultSessionDeleteAction({
       }
     },
     [runDelete]
+  )
+}
+
+/** 一次说明所选范围及两类历史记录的删除影响。 */
+function confirmBatchDelete(
+  confirm: ReturnType<typeof useConfirmationDialog>,
+  targets: readonly ReturnType<typeof prepareBatchDelete>[]
+): Promise<boolean> {
+  const local = targets.filter(({ session }) =>
+    canUseLocalAiVaultSessionPathActions(session.executionHostId)
+  ).length
+  const remote = targets.filter(({ environmentId }) => environmentId !== null).length
+  return confirm({
+    title: translate(
+      'auto.components.right.sidebar.AiVaultSessionDeleteDialog.batchTitle',
+      'Delete selected sessions ({{count}})?',
+      { count: targets.length }
+    ),
+    description: translate(
+      'auto.components.right.sidebar.AiVaultSessionDeleteDialog.batchDescription',
+      "On this device: {{local}}. On remote hosts: {{remote}}. Deleting an Orca chat removes its Orca history and keeps the agent transcript. Deleted agent records can no longer be resumed from the agent's command line. This can't be undone.",
+      { local, remote }
+    ),
+    confirmLabel: translate(
+      'auto.components.right.sidebar.AiVaultSessionDeleteDialog.confirm',
+      'Delete'
+    ),
+    confirmVariant: 'destructive'
+  })
+}
+
+/** 一次确认后批量删除。取消返回 null，执行后返回仍需保留选中的失败会话。 */
+export function useAiVaultBatchDeleteAction({
+  refresh,
+  onDeleted
+}: AiVaultDeleteActionOptions): (
+  sessions: readonly AiVaultSession[]
+) => Promise<readonly AiVaultSession[] | null> {
+  const confirm = useConfirmationDialog()
+  return useCallback(
+    async (sessions) => {
+      if (sessions.length === 0) {
+        return []
+      }
+      const targets = sessions.map(prepareBatchDelete)
+      if (!(await confirmBatchDelete(confirm, targets))) {
+        return null
+      }
+
+      const failed: AiVaultSession[] = []
+      for (const target of targets) {
+        const { session } = target
+        if (!(await executeBatchDelete(target).catch(() => false))) {
+          failed.push(session)
+          continue
+        }
+        closeAiVaultSessionTabs(session)
+        forgetAiVaultSessionResult(session.id)
+        onDeleted?.(session)
+      }
+      const deleted = targets.length - failed.length
+      const summary = translate(
+        'auto.components.right.sidebar.AiVaultSessionDeleteDialog.batchSummary',
+        'Deleted: {{deleted}}. Failed: {{failed}}.',
+        { deleted, failed: failed.length }
+      )
+      if (failed.length > 0) {
+        toast.error(summary)
+      } else {
+        toast.success(summary)
+      }
+      if (deleted > 0) {
+        await refresh({ force: true })
+      }
+      return failed
+    },
+    [confirm, refresh, onDeleted]
   )
 }

@@ -1,6 +1,58 @@
 import { ArchiveRestore, LoaderCircle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 
+/** 显示虚拟会话列表的加载状态和空态。 */
+export function AiVaultSessionListStatus({
+  loading,
+  sessionsCount,
+  filteredSessionsCount,
+  scopePending,
+  noAgentsSelected,
+  scanProgressShown,
+  error
+}: {
+  loading: boolean
+  sessionsCount: number
+  filteredSessionsCount: number
+  scopePending: boolean
+  noAgentsSelected: boolean
+  scanProgressShown: boolean
+  error: string | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {(loading && sessionsCount === 0) ||
+      (scopePending && filteredSessionsCount === 0 && !noAgentsSelected) ? (
+        <SessionLoadingState showLabel={!scanProgressShown} />
+      ) : null}
+      {!loading && sessionsCount === 0 && !error ? (
+        <EmptyState
+          title={t(
+            'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
+            'No agent sessions found'
+          )}
+        />
+      ) : null}
+      {sessionsCount > 0 && filteredSessionsCount === 0 && (!scopePending || noAgentsSelected) ? (
+        <EmptyState
+          title={
+            noAgentsSelected
+              ? t(
+                  'auto.components.right.sidebar.AiVaultPanel.noAgentsSelected',
+                  'No agents selected'
+                )
+              : t(
+                  'auto.components.right.sidebar.AiVaultPanel.noSessionsMatchFilters',
+                  'No sessions match the current filters'
+                )
+          }
+        />
+      ) : null}
+    </>
+  )
+}
+
 export function SessionLoadingState({
   showLabel = true
 }: {

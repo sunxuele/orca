@@ -7,7 +7,6 @@ import type {
   AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
@@ -18,7 +17,7 @@ import {
 } from './ai-vault-resume-pick'
 import { measureVirtualRowRetainingHiddenSize } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { getActiveStickyHeaderIndexForScroll } from '../../../sidebar/worktree-list/viewport/virtual-rows'
-import { EmptyState, SessionLoadingState } from './AiVaultSessionListStates'
+import { AiVaultSessionListStatus } from './AiVaultSessionListStates'
 import type { AiVaultSessionListGroup } from './ai-vault-session-filters'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 import type {
@@ -45,10 +44,15 @@ import {
   type AiVaultResumeHere
 } from '../session-actions/ai-vault-session-resume-here'
 import {
+  aiVaultPanelKeyboardRootProps,
   useAiVaultSessionListKeyboard,
   useAiVaultSessionSelection,
   type AiVaultSessionListKeyboard
 } from './use-ai-vault-session-keyboard-navigation'
+import {
+  aiVaultBatchRowProps,
+  type AiVaultBatchRowSelection
+} from '../panel/use-ai-vault-batch-selection'
 
 const VAULT_ROW_OVERSCAN = 8
 const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
@@ -93,7 +97,8 @@ export function AiVaultSessionVirtualList({
   searchHitHostLabels,
   keyboardRef,
   query = '',
-  resumeHere
+  resumeHere,
+  batchSelection
 }: {
   groups: readonly AiVaultSessionListGroup[]
   collapsedGroups: ReadonlySet<string>
@@ -142,9 +147,10 @@ export function AiVaultSessionVirtualList({
   query?: string
   /** Set in `/resume`: picking a row resumes it in that chat, and rows offer no other action. */
   resumeHere?: AiVaultResumeHere
+  batchSelection?: AiVaultBatchRowSelection
 }): React.JSX.Element {
-  const t = useTranslate()
   const listScrollRef = useRef<HTMLDivElement>(null)
+  const batchKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)
   const stickyRangeStartIndexRef = useRef(0)
   const activeStickyHeaderIndexRef = useRef<number | null>(null)
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set())
@@ -171,7 +177,7 @@ export function AiVaultSessionVirtualList({
   const stickyHeaderIndexes = useMemo(() => getVaultStickyHeaderIndexes(vaultRows), [vaultRows])
   const selection = useAiVaultSessionSelection(
     vaultRows,
-    keyboardRef !== undefined,
+    keyboardRef !== undefined || batchSelection !== undefined,
     JSON.stringify([query, resultsKey ?? null])
   )
   const { selectedIndex } = selection
@@ -185,7 +191,7 @@ export function AiVaultSessionVirtualList({
       if (row?.type === 'group') {
         return VAULT_GROUP_HEADER_ROW_HEIGHT
       }
-      if (row?.type === 'session' && expandedSessionIds.has(row.session.id)) {
+      if (!batchSelection && row?.type === 'session' && expandedSessionIds.has(row.session.id)) {
         return VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
       }
       return VAULT_SESSION_ROW_HEIGHT
@@ -292,6 +298,10 @@ export function AiVaultSessionVirtualList({
     setExpandedSessionIds((current) => new Set(current).add(sessionId))
   // Enter resumes the row in the chat; a row that can't shows its details instead.
   const activateSession = (session: AiVaultSession, index: number): void => {
+    if (batchSelection) {
+      batchSelection.toggle(session.id)
+      return
+    }
     // A stale row answers an older query, so Enter waits for the current one.
     if (stale) {
       return
@@ -309,7 +319,7 @@ export function AiVaultSessionVirtualList({
       afterWait ? expandSessionDetails(session.id) : toggleSessionDetails(session.id)
     )
   )
-  useAiVaultSessionListKeyboard(keyboardRef, {
+  useAiVaultSessionListKeyboard(batchSelection ? batchKeyboardRef : keyboardRef, {
     rows: vaultRows,
     selection,
     scrollToIndex: (index) => virtualizer.scrollToIndex(index),
@@ -328,37 +338,19 @@ export function AiVaultSessionVirtualList({
     <SubagentExpansionProvider>
       <div
         ref={listScrollRef}
+        {...aiVaultPanelKeyboardRootProps(batchSelection ? batchKeyboardRef : undefined)}
+        tabIndex={batchSelection ? 0 : undefined}
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-sleek"
       >
-        {(loading && sessionsCount === 0) ||
-        (scopePending && filteredSessionsCount === 0 && !noAgentsSelected) ? (
-          <SessionLoadingState showLabel={!scanProgressShown} />
-        ) : null}
-
-        {!loading && sessionsCount === 0 && !error ? (
-          <EmptyState
-            title={t(
-              'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
-              'No agent sessions found'
-            )}
-          />
-        ) : null}
-
-        {sessionsCount > 0 && filteredSessionsCount === 0 && (!scopePending || noAgentsSelected) ? (
-          <EmptyState
-            title={
-              noAgentsSelected
-                ? t(
-                    'auto.components.right.sidebar.AiVaultPanel.noAgentsSelected',
-                    'No agents selected'
-                  )
-                : t(
-                    'auto.components.right.sidebar.AiVaultPanel.noSessionsMatchFilters',
-                    'No sessions match the current filters'
-                  )
-            }
-          />
-        ) : null}
+        <AiVaultSessionListStatus
+          loading={loading}
+          sessionsCount={sessionsCount}
+          filteredSessionsCount={filteredSessionsCount}
+          scopePending={scopePending}
+          noAgentsSelected={noAgentsSelected}
+          scanProgressShown={scanProgressShown}
+          error={error}
+        />
 
         {vaultRows.length > 0 ? (
           <div
@@ -413,9 +405,15 @@ export function AiVaultSessionVirtualList({
                   onOpenCwd={onOpenCwd}
                   onRevealArtifacts={onRevealArtifacts}
                   onRequestDelete={onRequestDelete}
-                  selected={keyboardRef ? virtualRow.index === selectedIndex : undefined}
-                  onSelect={keyboardRef ? selectRow : undefined}
+                  selected={
+                    keyboardRef || batchSelection ? virtualRow.index === selectedIndex : undefined
+                  }
+                  onSelect={keyboardRef || batchSelection ? selectRow : undefined}
                   onPickSession={resumeHere ? pickSession : undefined}
+                  {...aiVaultBatchRowProps(
+                    batchSelection,
+                    row?.type === 'session' ? row.session.id : undefined
+                  )}
                 />
               )
             })}

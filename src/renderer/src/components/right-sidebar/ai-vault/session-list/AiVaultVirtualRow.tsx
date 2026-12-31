@@ -82,6 +82,9 @@ type AiVaultVirtualRowProps = {
   onSelect?: (index: number) => void
   /** Set in `/resume`'s picker; see VaultSessionRow's `onPick`. */
   onPickSession?: (session: AiVaultSession) => void
+  batchChecked?: boolean
+  batchBlocked?: boolean
+  onToggleBatch?: (sessionId: string) => void
 }
 
 // Why: the list rebuilds every row wrapper when its groups change, so compare the session it holds.
@@ -129,7 +132,10 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   sourceHostLabel,
   selected,
   onSelect,
-  onPickSession
+  onPickSession,
+  batchChecked,
+  batchBlocked,
+  onToggleBatch
 }: AiVaultVirtualRowProps): React.JSX.Element | null {
   const t = useTranslate()
   if (!row) {
@@ -237,7 +243,17 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           }
           worktreeInfo={worktreeInfo}
           vaultScope={vaultScope}
-          detailsExpanded={detailsExpanded}
+          detailsExpanded={batchChecked === undefined && detailsExpanded}
+          batchChecked={batchChecked}
+          batchBlocked={batchBlocked}
+          onToggleBatch={
+            onToggleBatch
+              ? () => {
+                  onSelect?.(index)
+                  onToggleBatch(row.session.id)
+                }
+              : undefined
+          }
           resumeDisabled={resumeDisabled}
           resumeLabel={resumeLabel}
           resumeActions={visibleResumeActions}

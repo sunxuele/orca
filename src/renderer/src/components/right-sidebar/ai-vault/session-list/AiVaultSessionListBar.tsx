@@ -9,8 +9,51 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
-import type { AiVaultSortMenu } from '../scope/ai-vault-sort-options'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type {
+  AiVaultSearchSort,
+  AiVaultSort
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  aiVaultBrowseSortMenu,
+  aiVaultSearchSortMenu,
+  type AiVaultSortMenu
+} from '../scope/ai-vault-sort-options'
+
+/** 按当前视图显示结果数量和可用排序。 */
+export function AiVaultHistoryResultsBar({
+  searching,
+  shown,
+  loaded,
+  browse,
+  search
+}: {
+  searching: boolean
+  shown: number
+  loaded: number
+  browse: { sort: AiVaultSort; onChange: (sort: AiVaultSort) => void }
+  search: { sort: AiVaultSearchSort; onChange: (sort: AiVaultSearchSort) => void }
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (searching) {
+    return shown > 0 ? (
+      <AiVaultSessionListBar
+        label={aiVaultResultCountLabel(shown, t)}
+        value={search.sort}
+        menu={aiVaultSearchSortMenu(t)}
+        onChange={search.onChange}
+      />
+    ) : null
+  }
+  return loaded > 0 ? (
+    <AiVaultSessionListBar
+      label={aiVaultSessionCountLabel(shown, loaded, t)}
+      value={browse.sort}
+      menu={aiVaultBrowseSortMenu(t)}
+      onChange={browse.onChange}
+    />
+  ) : null
+}
 
 /** Left-hand label while searching: how many hits the list is showing. */
 export function aiVaultResultCountLabel(count: number, t: Translate = translate): string {

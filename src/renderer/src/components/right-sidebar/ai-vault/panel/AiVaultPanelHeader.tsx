@@ -30,6 +30,7 @@ type AiVaultPanelHeaderProps = {
   adjustmentCount: number
   searchInputRef?: Ref<HTMLInputElement>
   headerAction?: ReactNode
+  locked?: boolean
   /** Sees search keys first; a handled key is default-prevented. */
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   onQueryChange: (query: string) => void
@@ -62,6 +63,7 @@ export function AiVaultPanelHeader({
   adjustmentCount,
   searchInputRef,
   headerAction,
+  locked,
   onSearchKeyDown,
   onQueryChange,
   onScopeChange,
@@ -76,7 +78,7 @@ export function AiVaultPanelHeader({
 }: AiVaultPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
+    <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2" inert={locked}>
       <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs font-semibold text-foreground">

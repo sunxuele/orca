@@ -25,6 +25,7 @@ import {
   orcaChatDeleteRefusalText,
   type OrcaChatDeleteResult
 } from '../../../../../shared/agent-session/chat-deletion/orca-chat-delete'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type OrcaChatDeleteTarget = {
   /** The host that owns the chat's store. */
@@ -43,6 +44,28 @@ function runtimeEnvironmentOf(hostId: ExecutionHostId): string | null {
 
 function hostUpdateReason(hostLabel: string, t: Translate = translate): string {
   return t('chats.delete.updateHost', 'Update {{host}} to delete chats', { host: hostLabel })
+}
+
+/** 仅在确知远程主机不支持删除时拦截，连接故障由实际删除请求处理。 */
+export function orcaChatHostSupportsDelete(environmentId: string): Promise<boolean> {
+  return runtimeEnvironmentSupportsCapability(
+    environmentId,
+    AGENT_SESSION_DELETE_RUNTIME_CAPABILITY
+  ).catch(() => true)
+}
+
+/** 向聊天所有者发送已确认的删除请求，并携带确认前固定的配对版本。 */
+export function requestOrcaChatDelete(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  pairingRevision: number | undefined
+): Promise<OrcaChatDeleteResult> {
+  return callStructuredAgentSession<OrcaChatDeleteResult>(
+    target,
+    'agentSession.delete',
+    { sessionId },
+    pairingRevision !== undefined ? { expectedEnvironmentPairingRevision: pairingRevision } : {}
+  )
 }
 
 /** A group room's chats carry the room's messages, so Session History doesn't delete them. */
@@ -84,14 +107,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
         return false
       }
-      if (
-        environmentId &&
-        hostLabel &&
-        !(await runtimeEnvironmentSupportsCapability(
-          environmentId,
-          AGENT_SESSION_DELETE_RUNTIME_CAPABILITY
-        ).catch(() => true))
-      ) {
+      if (environmentId && hostLabel && !(await orcaChatHostSupportsDelete(environmentId))) {
         toast.error(hostUpdateReason(hostLabel))
         return false
       }
@@ -124,14 +140,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         }
       }
       try {
-        const result = await callStructuredAgentSession<OrcaChatDeleteResult>(
-          callTarget,
-          'agentSession.delete',
-          { sessionId: target.sessionId },
-          pairingRevision !== undefined
-            ? { expectedEnvironmentPairingRevision: pairingRevision }
-            : {}
-        )
+        const result = await requestOrcaChatDelete(callTarget, target.sessionId, pairingRevision)
         // Not found: another delete got there first, so the chat is gone all the same.
         if (result.outcome === 'deleted' || result.reason === 'not-found') {
           return true

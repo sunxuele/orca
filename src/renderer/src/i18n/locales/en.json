@@ -17522,6 +17522,12 @@
             "sessionHistory": "Agent Session History",
             "agents": "Agents",
             "resumePastSessions": "Resume past sessions",
+            "batchSelect": "Select",
+            "batchSelectAll": "Select all",
+            "batchClearSelection": "Clear selection",
+            "batchSelectedCount": "{{count}} selected",
+            "batchDeleteCount": "Delete ({{count}})",
+            "batchSelectSession": "Select {{title}}",
             "refreshSessionHistory": "Refresh Session History",
             "searchSessions": "Search sessions",
             "clearSearch": "Clear search",
@@ -17652,6 +17658,9 @@
             "resumeInNewCliTooltipChat": "This chat stays unchanged."
           },
           "AiVaultSessionDeleteDialog": {
+            "batchTitle": "Delete selected sessions ({{count}})?",
+            "batchDescription": "On this device: {{local}}. On remote hosts: {{remote}}. Deleting an Orca chat removes its Orca history and keeps the agent transcript. Deleted agent records can no longer be resumed from the agent's command line. This can't be undone.",
+            "batchSummary": "Deleted: {{deleted}}. Failed: {{failed}}.",
             "description": "\"{{value0}}\" will be deleted. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
             "remoteDescription": "\"{{value0}}\" will be deleted from {{value2}}. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
             "confirm": "Delete"
